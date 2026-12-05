@@ -1,0 +1,480 @@
+# Mutations of gs_gifdma.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K54 in KNOWLEDGE.md (ring buffer reader, bursts, credits, abort, RRESP error).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation arsize_8_bytes
+<<<<
+  o_axi_arsize  <= "100";
+====
+  o_axi_arsize  <= "011";
+>>>>
+
+mutation arburst_fixed
+<<<<
+  o_axi_arburst <= "01";
+====
+  o_axi_arburst <= "00";
+>>>>
+
+mutation ring_wrap_late
+<<<<
+    if nx >= size then
+====
+    if nx > size then
+>>>>
+
+mutation rd_pointer_moves_two
+<<<<
+          rd_ptr <= ring_next(rd_ptr, 1, size_u);
+====
+          rd_ptr <= ring_next(rd_ptr, 2, size_u);
+>>>>
+
+mutation output_ignores_ready
+<<<<
+        if count /= 0 and i_enable = '1' and i_ready = '1' then
+====
+        if count /= 0 and i_enable = '1' then
+>>>>
+
+mutation valid_while_disabled
+<<<<
+  o_valid       <= '1' when count /= 0 and i_enable = '1' else '0';
+====
+  o_valid       <= '1' when count /= 0 else '0';
+>>>>
+
+mutation data_from_write_index
+<<<<
+  o_data        <= fifo(rd_i);
+====
+  o_data        <= fifo(wr_i);
+>>>>
+
+mutation beat_after_error_accepted
+<<<<
+          if v_err = '0' and i_axi_rresp = "00" then
+====
+          if i_axi_rresp = "00" then
+>>>>
+
+mutation error_beat_accepted
+<<<<
+          if v_err = '0' and i_axi_rresp = "00" then
+====
+          if v_err = '0' then
+>>>>
+
+mutation abort_ignores_open_bursts
+<<<<
+        if i_enable = '0' and arvalid = '0' and not issued and v_inflight = 0 then
+====
+        if i_enable = '0' and arvalid = '0' and not issued then
+>>>>
+
+mutation abort_keeps_read_pointer
+<<<<
+          ar_ptr <= (others => '0');
+          rd_ptr <= (others => '0');
+          idle   <= '1';
+====
+          ar_ptr <= (others => '0');
+          idle   <= '1';
+>>>>
+
+mutation abort_keeps_address_pointer
+<<<<
+          ar_ptr <= (others => '0');
+          rd_ptr <= (others => '0');
+          idle   <= '1';
+====
+          rd_ptr <= (others => '0');
+          idle   <= '1';
+>>>>
+
+mutation abort_keeps_error
+<<<<
+          v_count := 0; v_credits := FIFO_DEPTH; v_wr_i := 0; v_rd_i := 0; v_err := '0';
+====
+          v_count := 0; v_credits := FIFO_DEPTH; v_wr_i := 0; v_rd_i := 0;
+>>>>
+
+mutation abort_keeps_fifo_count
+<<<<
+          v_count := 0; v_credits := FIFO_DEPTH; v_wr_i := 0; v_rd_i := 0; v_err := '0';
+====
+          v_credits := FIFO_DEPTH; v_wr_i := 0; v_rd_i := 0; v_err := '0';
+>>>>
+
+mutation idle_not_cleared_on_enable
+<<<<
+        elsif i_enable = '1' then
+          idle <= '0';
+====
+        elsif i_enable = '1' then
+          null;
+>>>>
+
+mutation credits_not_returned_on_take
+<<<<
+          v_count := v_count - 1;
+          v_credits := v_credits + 1;
+====
+          v_count := v_count - 1;
+>>>>
+
+mutation inflight_not_decremented_on_error
+<<<<
+          if v_inflight > 0 then
+            v_inflight := v_inflight - 1;
+          end if;
+====
+          if v_inflight > 0 and i_axi_rresp = "00" then
+            v_inflight := v_inflight - 1;
+          end if;
+>>>>
+
+mutation rresp_only_bit_1
+<<<<
+          if v_err = '0' and i_axi_rresp = "00" then
+====
+          if v_err = '0' and i_axi_rresp(1) = '0' then
+>>>>
+
+mutation rresp_only_bit_0
+<<<<
+          if v_err = '0' and i_axi_rresp = "00" then
+====
+          if v_err = '0' and i_axi_rresp(0) = '0' then
+>>>>
+
+mutation reset_keeps_error
+<<<<
+        arvalid <= '0'; err <= '0'; idle <= '1';
+====
+        arvalid <= '0'; idle <= '1';
+>>>>
+
+mutation reset_keeps_idle
+<<<<
+        arvalid <= '0'; err <= '0'; idle <= '1';
+====
+        arvalid <= '0'; err <= '0';
+>>>>
+
+mutation reset_keeps_fifo_count
+<<<<
+        wr_i <= 0; rd_i <= 0; count <= 0; credits <= FIFO_DEPTH; inflight <= 0;
+====
+        wr_i <= 0; rd_i <= 0; credits <= FIFO_DEPTH; inflight <= 0;
+>>>>
+
+mutation reset_keeps_credits
+<<<<
+        wr_i <= 0; rd_i <= 0; count <= 0; credits <= FIFO_DEPTH; inflight <= 0;
+====
+        wr_i <= 0; rd_i <= 0; count <= 0; inflight <= 0;
+>>>>
+
+mutation reset_keeps_write_index
+<<<<
+        wr_i <= 0; rd_i <= 0; count <= 0;
+====
+        rd_i <= 0; count <= 0;
+>>>>
+
+mutation reset_keeps_read_index
+<<<<
+        wr_i <= 0; rd_i <= 0; count <= 0;
+====
+        wr_i <= 0; count <= 0;
+>>>>
+
+mutation reset_keeps_address_pointer
+<<<<
+        ar_ptr <= (others => '0'); rd_ptr <= (others => '0');
+====
+        rd_ptr <= (others => '0');
+>>>>
+
+mutation reset_keeps_read_pointer
+<<<<
+        ar_ptr <= (others => '0'); rd_ptr <= (others => '0');
+====
+        ar_ptr <= (others => '0');
+>>>>
+
+mutation burst_4k_limit_ignored
+<<<<
+        b_4k   <= v_4k;
+====
+        b_4k   <= 16;
+>>>>
+
+mutation burst_4k_limit_wrong_address_bits
+<<<<
+        v_x := a_addr(11 downto 4);
+====
+        v_x := a_addr(12 downto 5);
+>>>>
+
+mutation burst_4k_window_wrong
+<<<<
+        if v_x(7 downto 4) = "1111" then
+====
+        if v_x(7 downto 4) = "1110" then
+>>>>
+
+mutation base_not_added
+<<<<
+        a_addr <= unsigned(i_base) + ar_ptr;
+====
+        a_addr <= ar_ptr;
+>>>>
+
+mutation read_ahead_of_write_pointer
+<<<<
+        a_d1   <= ('0' & unsigned(i_wr_ptr)) - ('0' & ar_ptr);
+====
+        a_d1   <= ('0' & unsigned(i_wr_ptr)) + 16 - ('0' & ar_ptr);
+>>>>
+
+mutation ring_end_distance_wrong
+<<<<
+          v_diff := a_d2;
+====
+          v_diff := a_d1(ADDR_W - 1 downto 0);
+>>>>
+
+mutation ring_end_one_quadword_late
+<<<<
+        a_d2   <= size_u - ar_ptr;
+====
+        a_d2   <= size_u - ar_ptr + 16;
+>>>>
+
+mutation ring_distance_saturation_early
+<<<<
+        if v_diff(ADDR_W - 1 downto 9) /= 0 then
+====
+        if v_diff(ADDR_W - 1 downto 10) /= 0 then
+>>>>
+
+mutation write_pointer_limit_ignored
+<<<<
+        v_m1 := b_ring;
+====
+        v_m1 := 31;
+>>>>
+
+mutation credits_ignored
+<<<<
+        if v_cred < v_m2 then v_m2 := v_cred; end if;
+====
+>>>>
+
+mutation credits_cap_off_by_one
+<<<<
+        if credits >= 16 then v_cred := 16; else v_cred := credits; end if;
+====
+        if credits >= 15 then v_cred := 16; else v_cred := credits; end if;
+>>>>
+
+mutation credits_not_used_for_issue
+<<<<
+          v_credits  := v_credits - c_len;
+====
+          null;
+>>>>
+
+mutation inflight_not_incremented
+<<<<
+          v_inflight := v_inflight + c_len;
+====
+          null;
+>>>>
+
+mutation burst_length_not_decremented
+<<<<
+          arlen   <= std_logic_vector(to_unsigned(c_len - 1, 8));
+====
+          arlen   <= std_logic_vector(to_unsigned(c_len, 8));
+>>>>
+
+mutation ar_pointer_moves_one_quadword
+<<<<
+            ar_ptr <= ar_ptr + to_unsigned(c_len * 16, ADDR_W);
+====
+            ar_ptr <= ar_ptr + 16;
+>>>>
+
+mutation ring_wrap_missed_at_burst_length
+<<<<
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring <= b_4k and b_ring <= v_cred then
+====
+        if b_wrap = '1' and b_ring < BURST_LEN and b_ring <= b_4k and b_ring <= v_cred then
+>>>>
+
+mutation ring_wrap_missed_at_4k_limit
+<<<<
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring <= b_4k and b_ring <= v_cred then
+====
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring < b_4k and b_ring <= v_cred then
+>>>>
+
+mutation ring_wrap_missed_at_credits
+<<<<
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring <= b_4k and b_ring <= v_cred then
+====
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring <= b_4k and b_ring < v_cred then
+>>>>
+
+mutation ring_wrap_never
+<<<<
+          c_wrap <= '1';
+====
+          c_wrap <= '0';
+>>>>
+
+mutation ring_wrap_without_ring_end
+<<<<
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring <= b_4k and b_ring <= v_cred then
+====
+        if b_wrap = '1' then
+>>>>
+
+mutation issue_without_zero_check
+<<<<
+        elsif i_enable = '1' and err = '0' and c_ok = '1' and c_len /= 0 then
+====
+        elsif i_enable = '1' and err = '0' and c_ok = '1' then
+>>>>
+
+mutation issue_without_valid_bit
+<<<<
+        elsif i_enable = '1' and err = '0' and c_ok = '1' and c_len /= 0 then
+====
+        elsif i_enable = '1' and err = '0' and c_len /= 0 then
+>>>>
+
+mutation new_burst_after_error
+<<<<
+        elsif i_enable = '1' and err = '0' and c_ok = '1' and c_len /= 0 then
+====
+        elsif i_enable = '1' and c_ok = '1' and c_len /= 0 then
+>>>>
+
+mutation issue_without_enable
+<<<<
+        elsif i_enable = '1' and err = '0' and c_ok = '1' and c_len /= 0 then
+====
+        elsif err = '0' and c_ok = '1' and c_len /= 0 then
+>>>>
+
+mutation valid_bits_kept_after_issue
+<<<<
+        if issued or i_enable = '0' then
+====
+        if i_enable = '0' then
+>>>>
+
+mutation valid_chain_one_stage_short
+<<<<
+          a_ok <= '1'; b_ok <= a_ok; c_ok <= b_ok;
+====
+          a_ok <= '1'; b_ok <= a_ok; c_ok <= a_ok;
+>>>>
+
+mutation valid_chain_two_stages_short
+<<<<
+          a_ok <= '1'; b_ok <= a_ok; c_ok <= b_ok;
+====
+          a_ok <= '1'; b_ok <= '1'; c_ok <= '1';
+>>>>
+
+mutation reset_keeps_valid_bits
+<<<<
+        a_ok <= '0'; b_ok <= '0'; c_ok <= '0';
+      else
+====
+      else
+>>>>
+
+mutation reset_keeps_stage_c_valid
+<<<<
+        arvalid <= '0'; err <= '0'; idle <= '1';
+        a_ok <= '0'; b_ok <= '0'; c_ok <= '0';
+====
+        arvalid <= '0'; err <= '0'; idle <= '1';
+        a_ok <= '0'; b_ok <= '0';
+>>>>
+
+mutation reset_keeps_stage_a_valid
+<<<<
+        arvalid <= '0'; err <= '0'; idle <= '1';
+        a_ok <= '0'; b_ok <= '0'; c_ok <= '0';
+====
+        arvalid <= '0'; err <= '0'; idle <= '1';
+        b_ok <= '0'; c_ok <= '0';
+>>>>
+
+mutation disable_keeps_valid_bits
+<<<<
+        if issued or i_enable = '0' then
+====
+        if issued then
+>>>>
+
+mutation ring_wrap_ignores_burst_length
+<<<<
+        if b_wrap = '1' and b_ring <= BURST_LEN and b_ring <= b_4k and b_ring <= v_cred then
+====
+        if b_wrap = '1' and b_ring <= 16 and b_ring <= b_4k and b_ring <= v_cred then
+>>>>
+
+mutation burst_length_limit_ignored
+<<<<
+        v_m2 := BURST_LEN;
+====
+        v_m2 := 16;
+>>>>
+
+mutation stage_b_wrap_flag_inverted
+<<<<
+        b_wrap <= a_d1(ADDR_W);
+====
+        b_wrap <= not a_d1(ADDR_W);
+>>>>
+
+mutation stage_b_mux_inverted
+<<<<
+        if a_d1(ADDR_W) = '1' then
+          v_diff := a_d2;
+====
+        if a_d1(ADDR_W) = '0' then
+          v_diff := a_d2;
+>>>>
+
+# State 2026-11-08: the burst length comes from a pipeline of 3 register stages (stages A, B and C, valid bits
+# a_ok, b_ok and c_ok). The mutations of the old burst length calculation are replaced by mutations of the stages.
+# The list has 62 mutations. All are KILLED. The mutation issue_without_enable was a survivor. The check in each
+# clock of the unit test (no burst starts in a clock where i_enable is 0) and the abort sweep of the testbench
+# kill it in all 5 configurations.
+# The mutations credits_ignored, credits_cap_off_by_one, credits_not_used_for_issue and issue_without_zero_check
+# are killed by the bound check of the subtypes of credits and c_len. In hardware the FIFO would overflow or the
+# length would be wrong.
+#
+# Survivors, not in the list.
+# Equivalent (argument):
+#  - error_beat_credit_not_returned (no "v_credits + 1" in the error branch): after an error the unit starts no new
+#    burst. The credits are not used until the abort sets them to FIFO_DEPTH.
+#  - abort_ignores_issued (no "not issued" in the abort condition): "issued" is true only with i_enable = '1'. The
+#    abort needs i_enable = '0'.
+#  - abort_ignores_arvalid (no "arvalid = '0'" in the abort condition): a burst with an open address is in
+#    "inflight". The condition "v_inflight = 0" is then false.
+#  - reset_keeps_arvalid, reset_keeps_inflight (checked in a run, both SURVIVED): the unit rule says that the AXI bus
+#    is idle at i_reset. Then arvalid and inflight are 0 already. A reset with an open burst is not in the unit rule.
+#  - araddr_from_stage_b ("b_addr" in place of "c_addr" for araddr) and stage_c_address_from_stage_a: a burst starts
+#    only when c_ok is '1'. Then ar_ptr did not change for 3 clocks and all stages hold the same address.
+#  - abort_resets_without_enable_low ("else" in place of "elsif i_enable = '1'" for idle): the "else" branch has
+#    i_enable = '0' and an open burst. The unit is not idle then, and idle is '0' already.

@@ -1,0 +1,135 @@
+# Mutations of the new gs_tri.vhd (float rule). Format: see hdl-mutate.sh.
+
+mutation tie_ignores_gy
+<<<<
+      if gx > 0 or (gx = 0 and gy > 0) then return '1'; end if;
+====
+      if gx > 0 then return '1'; end if;
+>>>>
+
+mutation ceil_bias
+<<<<
+    return shift_right(v - 1, 4);
+====
+    return shift_right(v - 2, 4);
+>>>>
+
+mutation row_step_shift
+<<<<
+                    sy(k) <= sy(k) - 16;
+====
+                    sy(k) <= sy(k) - 8;
+>>>>
+
+mutation column_step_shift
+<<<<
+                  sx(k) <= sx(k) - 16;
+====
+                  sx(k) <= sx(k) - 8;
+>>>>
+
+mutation edge_equal_outside
+<<<<
+    if ra = rb then
+      return t;
+    end if;
+====
+    if ra = rb then
+      return '0';
+    end if;
+>>>>
+
+mutation edge_equal_inside
+<<<<
+    if ra = rb then
+      return t;
+    end if;
+====
+    if ra = rb then
+      return '1';
+    end if;
+>>>>
+
+mutation edge_order_positive_area
+<<<<
+      if ra > rb then return '1'; else return '0'; end if;
+====
+      if ra < rb then return '1'; else return '0'; end if;
+>>>>
+
+mutation product_pairing_edge2
+<<<<
+          pr(5) <= sx(1) * sy(0);
+====
+          pr(5) <= sx(2) * sy(0);
+>>>>
+
+mutation scanmsk_even_rows
+<<<<
+(r_scanmsk = "10" and y3r(0) = '0')
+====
+(r_scanmsk = "10" and y3r(0) = '1')
+>>>>
+
+mutation area_sign
+<<<<
+            if rma < rmb then n := '1'; else n := '0'; end if;
+====
+            if rma > rmb then n := '1'; else n := '0'; end if;
+>>>>
+
+mutation scissor_x1_field
+<<<<
+sc(r_scissor(26 downto 16))
+====
+sc(r_scissor(25 downto 15))
+>>>>
+
+mutation back_pressure_ignored
+<<<<
+  en      <= '0' when ov = '1' and oin = '1' and i_ready = '0' else '1';
+====
+  en      <= '1';
+>>>>
+
+mutation offset_y_from_x
+<<<<
+            y0 <= rel(r_xyz0(31 downto 16), r_off(47 downto 32));
+====
+            y0 <= rel(r_xyz0(31 downto 16), r_off(15 downto 0));
+>>>>
+
+mutation round_tie_to_even_lost
+<<<<
+        if x(s - 1) = '1' and (sticky or q(0) = '1') then
+====
+        if x(s - 1) = '1' then
+>>>>
+
+mutation round_sticky_lost
+<<<<
+          sticky := x(s - 2 downto 0) /= 0;
+====
+          sticky := false;
+>>>>
+
+mutation round_never_up
+<<<<
+          q := q + 1;
+====
+          q := q + 0;
+>>>>
+
+mutation area_product_not_rounded
+<<<<
+            rma <= rsign(sma, nma);
+====
+            rma <= resize(ma, 42);
+>>>>
+
+mutation drain_early
+<<<<
+            if v1 = '0' and v2 = '0' and v3 = '0' and en = '1' then
+====
+            if v1 = '0' and v2 = '0' and en = '1' then
+>>>>

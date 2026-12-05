@@ -1,0 +1,375 @@
+# Mutations of gs_vtimer.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the header of gs_vtimer.vhd (line timer with accumulator, fields, external vsync).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation ntsc_line_rate_factor
+<<<<
+  constant C_NTSC_DEN : positive := 143 * f_min(C_NTSC_Q, 7_000_000);   -- limit: no overflow
+====
+  constant C_NTSC_DEN : positive := 142 * f_min(C_NTSC_Q, 7_000_000);   -- limit: no overflow
+>>>>
+
+mutation ntsc_den_plus_one
+<<<<
+  constant C_NTSC_DEN : positive := 143 * f_min(C_NTSC_Q, 7_000_000);   -- limit: no overflow
+====
+  constant C_NTSC_DEN : positive := 143 * f_min(C_NTSC_Q, 7_000_000) + 1;   -- limit: no overflow
+>>>>
+
+mutation pal_line_rate_numerator
+<<<<
+  constant C_PAL_NUM  : positive := 15_625 / C_PAL_G;
+====
+  constant C_PAL_NUM  : positive := (15_625 + C_PAL_G) / C_PAL_G;
+>>>>
+
+mutation pal_den_one_more_step
+<<<<
+  constant C_PAL_DEN  : positive := CLK_HZ / C_PAL_G;
+====
+  constant C_PAL_DEN  : positive := (CLK_HZ + C_PAL_G) / C_PAL_G;
+>>>>
+
+mutation num_select_swapped
+<<<<
+  num_s    <= C_PAL_NUM when cur_pal = '1' else C_NTSC_NUM;
+====
+  num_s    <= C_PAL_NUM when cur_pal = '0' else C_NTSC_NUM;
+>>>>
+
+mutation den_select_swapped
+<<<<
+  den_s    <= C_PAL_DEN when cur_pal = '1' else C_NTSC_DEN;
+====
+  den_s    <= C_PAL_DEN when cur_pal = '0' else C_NTSC_DEN;
+>>>>
+
+mutation tick_strict_compare
+<<<<
+  tick     <= '1' when diff >= 0 else '0';
+====
+  tick     <= '1' when diff > 0 else '0';
+>>>>
+
+mutation acc_not_accumulating
+<<<<
+  acc_next <= diff when diff >= 0 else acc + num_s;
+====
+  acc_next <= diff when diff >= 0 else acc;
+>>>>
+
+mutation diff_off_by_one
+<<<<
+  diff     <= acc + num_s - den_s;
+====
+  diff     <= acc + num_s - den_s + 1;
+>>>>
+
+mutation ntsc_interlace_fields_swapped
+<<<<
+      if fld = '0' then return 263; else return 262; end if;
+====
+      if fld = '0' then return 262; else return 263; end if;
+>>>>
+
+mutation pal_interlace_fields_swapped
+<<<<
+      if fld = '0' then return 313; else return 312; end if;
+====
+      if fld = '0' then return 312; else return 313; end if;
+>>>>
+
+mutation progressive_lines_swapped
+<<<<
+      if pal = '1' then return PAL_PROG_LINES; else return NTSC_PROG_LINES; end if;
+====
+      if pal = '1' then return NTSC_PROG_LINES; else return PAL_PROG_LINES; end if;
+>>>>
+
+mutation last_line_off_by_one
+<<<<
+  last_line <= f_lines(cur_pal, cur_int, field) - 1;
+====
+  last_line <= f_lines(cur_pal, cur_int, field) - 2;
+>>>>
+
+mutation field_toggles_without_interlace
+<<<<
+        field    <= (not field) and i_interlace;
+====
+        field    <= not field;
+>>>>
+
+mutation field_uses_old_interlace
+<<<<
+        field    <= (not field) and i_interlace;
+====
+        field    <= (not field) and cur_int;
+>>>>
+
+mutation pal_not_latched_at_vsync
+<<<<
+        hold     <= '0';
+        cur_pal  <= i_pal;
+====
+        hold     <= '0';
+        cur_pal  <= cur_pal;
+>>>>
+
+mutation interlace_not_latched_at_vsync
+<<<<
+        cur_int  <= i_interlace;
+        field    <= (not field) and i_interlace;
+====
+        cur_int  <= cur_int;
+        field    <= (not field) and i_interlace;
+>>>>
+
+mutation no_phase_reset_at_pal_change
+<<<<
+        if i_ext_sel = '1' or i_pal /= cur_pal then
+====
+        if i_ext_sel = '1' then
+>>>>
+
+mutation phase_reset_at_interlace_change
+<<<<
+        if i_ext_sel = '1' or i_pal /= cur_pal then
+====
+        if i_ext_sel = '1' or i_interlace /= cur_int then
+>>>>
+
+mutation no_phase_reset_at_external_vsync
+<<<<
+        if i_ext_sel = '1' or i_pal /= cur_pal then
+====
+        if i_pal /= cur_pal then
+>>>>
+
+mutation phase_lost_at_each_vsync
+<<<<
+        else
+          acc <= acc_next;
+        end if;
+      elsif v_tick then
+====
+        else
+          acc <= 0;
+        end if;
+      elsif v_tick then
+>>>>
+
+mutation phase_lost_at_line_tick
+<<<<
+      elsif v_tick then
+        acc <= acc_next;
+====
+      elsif v_tick then
+        acc <= 0;
+>>>>
+
+mutation phase_frozen_between_ticks
+<<<<
+      elsif hold = '0' then
+        acc <= acc_next;
+====
+      elsif hold = '0' then
+        acc <= acc;
+>>>>
+
+mutation line_counter_step
+<<<<
+          line_cnt <= line_cnt + 1;
+====
+          line_cnt <= line_cnt + 2;
+>>>>
+
+mutation hsync_pulse_missing_at_vsync
+<<<<
+        hsync_r  <= not hsync_r;       -- no second pulse in the clock after a line pulse
+====
+        hsync_r  <= '0';
+>>>>
+
+mutation hsync_two_clocks_at_vsync
+<<<<
+        hsync_r  <= not hsync_r;       -- no second pulse in the clock after a line pulse
+====
+        hsync_r  <= '1';
+>>>>
+
+mutation frame_counter_step
+<<<<
+        cnt      <= cnt + 1;
+====
+        cnt      <= cnt + 2;
+>>>>
+
+mutation frame_counter_not_reset
+<<<<
+        cnt      <= (others => '0');
+====
+        cnt      <= cnt;
+>>>>
+
+mutation reset_without_hold_in_mode_b
+<<<<
+      if rst = '1' then
+        hold     <= i_ext_sel;
+====
+      if rst = '1' then
+        hold     <= '0';
+>>>>
+
+mutation restart_without_hold_in_mode_b
+<<<<
+        -- restart after a change of the mode
+        hold     <= i_ext_sel;
+====
+        -- restart after a change of the mode
+        hold     <= '0';
+>>>>
+
+mutation restart_keeps_field
+<<<<
+        hold     <= i_ext_sel;
+        acc      <= 0;
+        line_cnt <= 0;
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+      elsif v_nf then
+====
+        hold     <= i_ext_sel;
+        acc      <= 0;
+        line_cnt <= 0;
+        field    <= field;
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+      elsif v_nf then
+>>>>
+
+mutation restart_keeps_line_counter
+<<<<
+        hold     <= i_ext_sel;
+        acc      <= 0;
+        line_cnt <= 0;
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+      elsif v_nf then
+====
+        hold     <= i_ext_sel;
+        acc      <= 0;
+        line_cnt <= line_cnt;
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+      elsif v_nf then
+>>>>
+
+mutation restart_keeps_phase
+<<<<
+        hold     <= i_ext_sel;
+        acc      <= 0;
+        line_cnt <= 0;
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+      elsif v_nf then
+====
+        hold     <= i_ext_sel;
+        acc      <= acc;
+        line_cnt <= 0;
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+      elsif v_nf then
+>>>>
+
+mutation field_end_detection
+<<<<
+                 (i_ext_sel = '0' and v_tick and at_last = '1');
+====
+                 (i_ext_sel = '0' and v_tick and at_last = '0');
+>>>>
+
+mutation external_vsync_ignored
+<<<<
+      v_nf    := (i_ext_sel = '1' and ext_edge = '1') or
+====
+      v_nf    := (i_ext_sel = '1' and ext_edge = '0') or
+>>>>
+
+mutation synchronizer_one_stage_less
+<<<<
+      ext_s2 <= ext_s1;
+====
+      ext_s2 <= i_ext_vsync;
+>>>>
+
+mutation edge_detector_both_edges
+<<<<
+  ext_edge <= (ext_s2 and not ext_s3) when not EXT_INVERT else (ext_s3 and not ext_s2);
+====
+  ext_edge <= (ext_s2 xor ext_s3);
+>>>>
+
+mutation edge_polarity_swapped
+<<<<
+  ext_edge <= (ext_s2 and not ext_s3) when not EXT_INVERT else (ext_s3 and not ext_s2);
+====
+  ext_edge <= (ext_s2 and not ext_s3) when EXT_INVERT else (ext_s3 and not ext_s2);
+>>>>
+
+mutation mode_change_not_detected
+<<<<
+      ext_q   <= i_ext_sel;
+      v_tick  := tick = '1';
+====
+      ext_q   <= '0';
+      v_tick  := tick = '1';
+>>>>
+
+mutation reset_pal_not_taken
+<<<<
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+        cnt      <= (others => '0');
+====
+        field    <= '0';
+        cur_pal  <= '0';
+        cur_int  <= i_interlace;
+        cnt      <= (others => '0');
+>>>>
+
+mutation reset_keeps_field
+<<<<
+        line_cnt <= 0;
+        field    <= '0';
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+        cnt      <= (others => '0');
+====
+        line_cnt <= 0;
+        field    <= field;
+        cur_pal  <= i_pal;
+        cur_int  <= i_interlace;
+        cnt      <= (others => '0');
+>>>>
+
+mutation hold_does_not_freeze_phase
+<<<<
+      else
+        acc <= 0;
+      end if;
+    end if;
+  end process p_timer;
+====
+      else
+        acc <= acc_next;
+      end if;
+    end if;
+  end process p_timer;
+>>>>

@@ -1,0 +1,168 @@
+# Mutations of fp32_mul.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K56 in KNOWLEDGE.md (multiply, round to nearest even, x86 NaN rule, denormal values).
+# The run uses FP32_MUT_N vectors of M (made with the generator of make sim, see hdl-mutate.sh).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation sign_of_first_operand_only
+<<<<
+      sgn := i_a(31) xor i_b(31);
+====
+      sgn := i_a(31);
+>>>>
+
+mutation sign_from_wrong_level
+<<<<
+      r.sign := sg(5);
+====
+      r.sign := sg(4);
+>>>>
+
+mutation denormal_a_exponent_zero
+<<<<
+        s1_ea <= x"01";
+====
+        s1_ea <= x"00";
+>>>>
+
+mutation denormal_b_hidden_bit_set
+<<<<
+        s1_mb <= '0' & unsigned(i_b(22 downto 0));
+====
+        s1_mb <= '1' & unsigned(i_b(22 downto 0));
+>>>>
+
+mutation nan_a_not_quiet
+<<<<
+        spw := fp32_quiet(i_a);
+====
+        spw := i_a;
+>>>>
+
+mutation second_nan_first
+<<<<
+      if fp32_is_nan(i_a) then
+        spw := fp32_quiet(i_a);
+      elsif fp32_is_nan(i_b) then
+        spw := fp32_quiet(i_b);
+====
+      if fp32_is_nan(i_b) then
+        spw := fp32_quiet(i_b);
+      elsif fp32_is_nan(i_a) then
+        spw := fp32_quiet(i_a);
+>>>>
+
+mutation zero_times_inf_missing
+<<<<
+      elsif (fp32_is_inf(i_a) and fp32_is_zero(i_b)) or (fp32_is_zero(i_a) and fp32_is_inf(i_b)) then
+====
+      elsif (fp32_is_inf(i_a) and fp32_is_zero(i_b)) then
+>>>>
+
+mutation inf_result_positive
+<<<<
+        spw := sgn & "11111111" & (22 downto 0 => '0');
+====
+        spw := '0' & "11111111" & (22 downto 0 => '0');
+>>>>
+
+mutation zero_result_positive
+<<<<
+        spw := sgn & (30 downto 0 => '0');
+====
+        spw := '0' & (30 downto 0 => '0');
+>>>>
+
+mutation low_partial_product_too_narrow
+<<<<
+      s2_p0 <= s1_ma * s1_mb(16 downto 0);
+====
+      s2_p0 <= s1_ma * ('0' & s1_mb(15 downto 0));
+>>>>
+
+mutation high_partial_product_overlaps
+<<<<
+      s2_p1 <= s1_ma * s1_mb(23 downto 17);
+====
+      s2_p1 <= s1_ma * s1_mb(22 downto 16);
+>>>>
+
+mutation exponent_bias_off_by_one
+<<<<
+      s2_e  <= signed(resize(s1_ea, 12)) + signed(resize(s1_eb, 12)) - 173;
+====
+      s2_e  <= signed(resize(s1_ea, 12)) + signed(resize(s1_eb, 12)) - 172;
+>>>>
+
+mutation partial_product_shift_16
+<<<<
+      s3_p <= resize(s2_p0, 48) + shift_left(resize(s2_p1, 48), 17);
+====
+      s3_p <= resize(s2_p0, 48) + shift_left(resize(s2_p1, 48), 16);
+>>>>
+
+mutation normalise_exponent_off_by_one
+<<<<
+      s5_e <= s4_e + 47 - signed(resize(s4_clz, 12));
+====
+      s5_e <= s4_e + 46 - signed(resize(s4_clz, 12));
+>>>>
+
+mutation sticky_bit_without_bit_22
+<<<<
+      r.v    := s5_m(47 downto 23) & (or s5_m(22 downto 0));
+====
+      r.v    := s5_m(47 downto 23) & (or s5_m(21 downto 0));
+>>>>
+
+mutation sticky_bit_lost
+<<<<
+      r.v    := s5_m(47 downto 23) & (or s5_m(22 downto 0));
+====
+      r.v    := s5_m(47 downto 23) & '0';
+>>>>
+
+mutation special_result_one_clock_early
+<<<<
+      if sp_f(8) = '1' then
+        s9 <= sp_w(8);
+====
+      if sp_f(7) = '1' then
+        s9 <= sp_w(7);
+>>>>
+
+mutation valid_one_clock_early
+<<<<
+  o_valid <= vd(9);
+====
+  o_valid <= vd(8);
+>>>>
+
+mutation denormal_b_exponent_zero
+<<<<
+        s1_eb <= x"01";
+====
+        s1_eb <= x"00";
+>>>>
+
+mutation denormal_a_hidden_bit_set
+<<<<
+        s1_ma <= '0' & unsigned(i_a(22 downto 0));
+====
+        s1_ma <= '1' & unsigned(i_a(22 downto 0));
+>>>>
+
+mutation nan_b_not_quiet
+<<<<
+        spw := fp32_quiet(i_b);
+====
+        spw := i_b;
+>>>>
+
+mutation inf_times_zero_second_term_only
+<<<<
+      elsif (fp32_is_inf(i_a) and fp32_is_zero(i_b)) or (fp32_is_zero(i_a) and fp32_is_inf(i_b)) then
+====
+      elsif (fp32_is_zero(i_a) and fp32_is_inf(i_b)) then
+>>>>
+
+# Survivors, not in the list: none in the first run (50000 vectors of the operation, all mutations killed).

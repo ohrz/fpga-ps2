@@ -1,0 +1,179 @@
+--- hdl.orig/gs_core.vhd	2026-11-12 12:50:52.700218313 +0100
++++ hdl/gs_core.vhd	2026-11-12 15:55:45.628994470 +0100
+@@ -606,6 +606,7 @@
+   signal dv_uv0, dv_uv1, dv_uv2    : std_logic_vector(31 downto 0);
+   signal dv_iip       : std_logic;
+   signal tt_fin       : std_logic := '0';
++  signal pr_issue     : std_logic := '0';  -- PROBE A
+   signal tle_acc      : std_logic;
+   signal tle_start    : std_logic;
+   signal tle_sx0, tle_sx1, tle_sy0, tle_sy1 : std_logic_vector(10 downto 0);
+@@ -2039,7 +2040,7 @@
+         i_inval => ln_inval,
+         o_xt_valid => xt_valid, i_xt_ready => xt_ready, o_xt_x => xt_x, o_xt_y => xt_y, o_xt_mask => xt_mask,
+         o_xt_rgba => xt_rgba, o_xt_z => xt_z, o_xt_end => xt_end,
+-        o_ev_pair => open, o_ev_fill => ln_ev_fill, o_ev_wait => ln_ev_wait);
++        o_ev_pair => pr_issue, o_ev_fill => ln_ev_fill, o_ev_wait => ln_ev_wait);
+     p_lq : process (clk)
+     begin
+       if rising_edge(clk) then
+@@ -3711,4 +3712,159 @@
+   o_xfer_wr <= n_xfer_wr;
+   o_clut_ld <= n_clut_ld;
+ 
++  -- synthesis translate_off
++  -- PROBE A (scratch only, PLAN_PERFORMANCE candidate A): exclusive phases of each primitive.
++  -- Each clock with src_busy = '1' goes to exactly one phase of the primitive in progress. Each other clock goes to
++  -- one class outside the primitives. One line for each primitive goes to probe_prims.txt, the totals go to
++  -- probe_sum.txt when the testbench reads the counters (i_perf_sel = 1).
++  g_probe : if TTILE generate
++    p_probe : process (clk)
++      use std.textio.all;
++      file fp : std.textio.text;
++      file fs : std.textio.text;
++      variable l : std.textio.line;
++      constant NPH : natural := 15;
++      -- 0 DEC (overlap decision, tt_cnt), 1 CHK (gs_tile check), 2 SETUP (gs_tri_dda before o_tq_ready),
++      -- 3 COVSTART (setup done, no tile record yet), 4 ISSUE (gs_ttile issues a group), 5 DDAGAP (raster, no record
++      -- offered), 6 LOADB (record offered while gs_ttile is empty: load clock), 7 CRED (gs_ttile holds a record and
++      -- does not issue), 8 DRAIN_TEX (after the last record, a lane waits for a fill), 9 DRAIN_LANE (after the last
++      -- record, groups in the lanes or the collect step), 10 DRAIN_TILE (gs_ttile empty, gs_tile not done),
++      -- 11 TAIL (tt_st idle after the run, src_busy still '1'), 12 PIXPATH (primitive on the pixel path),
++      -- 13 OTHER (not a tile-class primitive), 14 DRAIN_XTBP (after the last record, gs_tile does not take the
++      -- tile that gs_ttile offers)
++      type ph_t is array (0 to NPH - 1) of natural;
++      type cls_t is array (0 to 7) of ph_t;
++      -- classes: 0 tile TRIANGLE with texture, 1 tile SPRITE with texture, 2 tile TRIANGLE without texture,
++      -- 3 tile-class to the pixel path (textured, overlap), 4 tile-class to the pixel path (other cause),
++      -- 5 other primitives (pk K_SPR), 6 other primitives (K_LIN), 7 other primitives (rest)
++      variable ph    : ph_t := (others => 0);
++      variable cls   : cls_t := (others => (others => 0));
++      variable ncls  : ph_t := (others => 0);
++      variable act, ttc, seen_b, fired_t, fired_p, seen_rec, seen_done : boolean := false;
++      variable since : natural := 0;
++      variable groups, tiles, recs : natural := 0;
++      variable gap, gap_pop, gap_emp : natural := 0;
++      variable lgap, lpop, lemp : natural := 0;
++      variable nprim : natural := 0;
++      -- clocks outside the primitives: 0 pop of a FIFO entry, 1 FIFO empty, 2 wait (quiet = '0', transfer, CLUT),
++      -- 3 idle, 4 start clock (start_any)
++      type g_t is array (0 to 4) of natural;
++      variable gcl   : g_t := (others => 0);
++      variable total : natural := 0;
++      variable opened, done_sum : boolean := false;
++      variable p, c, k : natural;
++      variable any_wait : boolean;
++      procedure close_prim is
++      begin
++        if ttc then
++          if fired_t then
++            if pk = K_IIP then c := 2; elsif p_spr = '1' then c := 1; else c := 0; end if;
++          elsif p_ovt = '1' then c := 3; else c := 4; end if;
++        elsif pk = K_SPR then c := 5; elsif pk = K_LIN then c := 6; else c := 7; end if;
++        ncls(c) := ncls(c) + 1;
++        k := 0;
++        for i in 0 to NPH - 1 loop
++          cls(c)(i) := cls(c)(i) + ph(i);
++          k := k + ph(i);
++        end loop;
++        write(l, integer'image(c) & " " & integer'image(kind_t'pos(pk)) & " " & integer'image(k));
++        for i in 0 to NPH - 1 loop
++          write(l, " " & integer'image(ph(i)));
++        end loop;
++        write(l, " " & integer'image(groups) & " " & integer'image(tiles) & " " & integer'image(recs) & " " &
++                 integer'image(lgap) & " " & integer'image(lpop) & " " & integer'image(lemp));
++        writeline(fp, l);
++        act := false;
++        ph := (others => 0);
++      end procedure;
++    begin
++      if rising_edge(clk) then
++        if not opened then
++          file_open(fp, "probe_prims.txt", write_mode);
++          opened := true;
++        end if;
++        if i_reset = '0' and not done_sum then
++          total := total + 1;
++          any_wait := ln_ev_wait /= (ln_ev_wait'range => '0');
++          -- the primitive in progress
++          if act and src_busy = '1' then
++            seen_b := true;
++            if not ttc then
++              p := 13;
++            elsif fired_p and not fired_t then
++              p := 12;
++            elsif tt_st = TT_IDLE then
++              if fired_t then p := 11; else p := 0; end if;
++            elsif tt_st = TT_CHK then
++              p := 1;
++            elsif not seen_done then
++              if pr_issue = '1' then p := 4;
++              elsif not seen_rec and stq_ready = '0' then p := 2;
++              elsif not seen_rec and dtr_valid = '0' then p := 3;
++              elsif dtr_ready = '0' then p := 7;
++              elsif dtr_valid = '1' then p := 6;
++              else p := 5; end if;
++            else
++              if pr_issue = '1' then p := 4;
++              elsif any_wait then p := 8;
++              elsif xt_valid = '1' and xt_ready = '0' then p := 14;
++              elsif xt_end = '0' then p := 9;
++              else p := 10; end if;
++            end if;
++            ph(p) := ph(p) + 1;
++          else
++            -- outside a primitive
++            if start_any = '1' then gcl(4) := gcl(4) + 1;
++            elsif o_idle = '1' then gcl(3) := gcl(3) + 1;
++            elsif pop = '1' then gcl(0) := gcl(0) + 1; gap_pop := gap_pop + 1;
++            elsif count = 0 then gcl(1) := gcl(1) + 1; gap_emp := gap_emp + 1;
++            else gcl(2) := gcl(2) + 1; end if;
++            if o_idle = '0' or start_any = '1' then gap := gap + 1; end if;
++          end if;
++          -- events of the primitive
++          if act then
++            if pr_issue = '1' then groups := groups + 1; end if;
++            if xt_valid = '1' and xt_ready = '1' then tiles := tiles + 1; end if;
++            if dtr_valid = '1' and dtr_ready = '1' and fired_t then recs := recs + 1; seen_rec := true; end if;
++            if tt_fire_t = '1' then fired_t := true; end if;
++            if tt_fire_p = '1' then fired_p := true; end if;
++            if fired_t and ti_done = '1' then seen_done := true; end if;
++            since := since + 1;
++            if src_busy = '0' and (seen_b or since > 2) and start_any = '0' then
++              close_prim;
++            end if;
++          end if;
++          if start_any = '1' then
++            if act then close_prim; end if;
++            act := true; ttc := tt_c = '1'; seen_b := false; fired_t := false; fired_p := false;
++            seen_rec := false; seen_done := false; since := 0; groups := 0; tiles := 0; recs := 0;
++            lgap := gap; lpop := gap_pop; lemp := gap_emp; gap := 0; gap_pop := 0; gap_emp := 0;
++            nprim := nprim + 1;
++          end if;
++        end if;
++        if i_perf_sel = x"1" and not done_sum then
++          done_sum := true;
++          if act then close_prim; end if;
++          file_close(fp);
++          file_open(fs, "probe_sum.txt", write_mode);
++          write(l, string'("total ") & integer'image(total) & " prims " & integer'image(nprim));
++          writeline(fs, l);
++          for i in 0 to 7 loop
++            write(l, "class " & integer'image(i) & " n " & integer'image(ncls(i)) & " ph");
++            for j in 0 to NPH - 1 loop
++              write(l, " " & integer'image(cls(i)(j)));
++            end loop;
++            writeline(fs, l);
++          end loop;
++          write(l, string'("outside pop ") & integer'image(gcl(0)) & " empty " & integer'image(gcl(1)) & " wait " &
++                   integer'image(gcl(2)) & " idle " & integer'image(gcl(3)) & " start " & integer'image(gcl(4)));
++          writeline(fs, l);
++          file_close(fs);
++          report "PROBE: summary written";
++        end if;
++      end if;
++    end process p_probe;
++  end generate g_probe;
++  -- synthesis translate_on
++
+ end architecture rtl;

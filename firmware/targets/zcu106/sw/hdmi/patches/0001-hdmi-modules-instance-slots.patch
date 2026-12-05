@@ -1,0 +1,196 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): free the instance slots of xilinx-vphy, xilinx-hdmi-rx and
+xilinx-hdmi-tx when a device unbinds.
+
+Each driver indexes fixed baseline tables (XPAR_*_NUM_INSTANCES = 4, hdmi/Makefile) with a global counter
+that every successful probe incremented and nothing decremented. Loading the HDMI design as a device-tree
+overlay (a PCIe framegrabber shell, separate project) probes the drivers again on every load:
+the fifth load since the modules were inserted failed in XV_HdmiTxSs_CfgInitialize ("initialization failed
+with error 1") and the error path of xlnx_drm_hdmi_probe crashed (paging request at an ASCII address,
+2026-10-11). Now a probe takes the lowest free slot and devres releases it when the device unbinds or the
+probe fails; a probe beyond the table size fails with -ENOSPC instead of overrunning it.
+
+Applied by build-hdmi-modules.sh to its copy of the sources (the checkout stays unmodified).
+
+diff -ru a/hdmi/phy-vphy.c b/hdmi/phy-vphy.c
+--- a/hdmi/phy-vphy.c	2025-09-09 18:05:35.000000000 +0200
++++ b/hdmi/phy-vphy.c	2026-10-11 10:02:29.557922676 +0200
+@@ -22,6 +22,7 @@
+  *
+  */
+ 
++#include <linux/bitmap.h>
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/io.h>
+@@ -381,6 +382,29 @@
+ };
+ 
+ static int instance = 0;
++/*
++ * Instance slots that are freed again when a device unbinds. The baseline drivers index fixed tables of
++ * XPAR_XVPHY_NUM_INSTANCES entries with this counter, and the probe only ever incremented it: after that many probes (every
++ * reload of a device-tree overlay is one) CfgInitialize failed and the TX error path crashed. A slot is
++ * taken at probe start and released by devres when the device unbinds or the probe fails.
++ */
++static DECLARE_BITMAP(instance_used, XPAR_XVPHY_NUM_INSTANCES);
++
++static void instance_release(void *slot)
++{
++	clear_bit((long)slot, instance_used);
++}
++
++static int instance_take(struct device *dev)
++{
++	instance = find_first_zero_bit(instance_used, XPAR_XVPHY_NUM_INSTANCES);
++	if (instance >= XPAR_XVPHY_NUM_INSTANCES) {
++		dev_err(dev, "no free instance slot (XPAR_XVPHY_NUM_INSTANCES in use)\n");
++		return -ENOSPC;
++	}
++	set_bit(instance, instance_used);
++	return devm_add_action_or_reset(dev, instance_release, (void *)(long)instance);
++}
+ /* TX uses [1, 127], RX uses [128, 254] and VPHY uses [256, ...]. Note that 255 is used for not-present. */
+ #define VPHY_DEVICE_ID_BASE 256
+ 
+@@ -604,6 +628,9 @@
+ 	const struct of_device_id *match;
+ 
+ 	dev_info(&pdev->dev, "probe started\n");
++	ret = instance_take(&pdev->dev);
++	if (ret)
++		return ret;
+ 	vphydev = devm_kzalloc(&pdev->dev, sizeof(*vphydev), GFP_KERNEL);
+ 	if (!vphydev)
+ 		return -ENOMEM;
+@@ -813,8 +840,7 @@
+ 	}
+ 
+ 	dev_info(&pdev->dev, "probe successful\n");
+-	/* probe has succeeded for this instance, increment instance index */
+-	instance++;
++	/* the instance slot stays taken until the device unbinds (instance_take) */
+ 	return 0;
+ }
+ 
+diff -ru a/hdmi/xilinx_drm_hdmi.c b/hdmi/xilinx_drm_hdmi.c
+--- a/hdmi/xilinx_drm_hdmi.c	2025-09-09 18:05:35.000000000 +0200
++++ b/hdmi/xilinx_drm_hdmi.c	2026-10-11 10:02:29.558559523 +0200
+@@ -29,6 +29,7 @@
+ #include <drm/drm_sysfs.h>
+ #include <drm/display/drm_hdmi_helper.h>
+ 
++#include <linux/bitmap.h>
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+@@ -1881,6 +1882,29 @@
+  */
+ 
+ static int instance = 0;
++/*
++ * Instance slots that are freed again when a device unbinds. The baseline drivers index fixed tables of
++ * XPAR_XV_HDMITX_NUM_INSTANCES entries with this counter, and the probe only ever incremented it: after that many probes (every
++ * reload of a device-tree overlay is one) CfgInitialize failed and the TX error path crashed. A slot is
++ * taken at probe start and released by devres when the device unbinds or the probe fails.
++ */
++static DECLARE_BITMAP(instance_used, XPAR_XV_HDMITX_NUM_INSTANCES);
++
++static void instance_release(void *slot)
++{
++	clear_bit((long)slot, instance_used);
++}
++
++static int instance_take(struct device *dev)
++{
++	instance = find_first_zero_bit(instance_used, XPAR_XV_HDMITX_NUM_INSTANCES);
++	if (instance >= XPAR_XV_HDMITX_NUM_INSTANCES) {
++		dev_err(dev, "no free instance slot (XPAR_XV_HDMITX_NUM_INSTANCES in use)\n");
++		return -ENOSPC;
++	}
++	set_bit(instance, instance_used);
++	return devm_add_action_or_reset(dev, instance_release, (void *)(long)instance);
++}
+ /* TX uses [1, 127] and RX uses [128, 254] */
+ /* The HDCP22 timer uses an additional offset of +64 */
+ #define TX_DEVICE_ID_BASE 1
+@@ -2838,6 +2862,9 @@
+ 	unsigned long axi_clk_rate;
+ 
+ 	dev_info(&pdev->dev, "probe started\n");
++	ret = instance_take(&pdev->dev);
++	if (ret)
++		return ret;
+ 	/* allocate zeroed HDMI TX device structure */
+ 	xhdmi = devm_kzalloc(&pdev->dev, sizeof(*xhdmi), GFP_KERNEL);
+ 	if (!xhdmi)
+@@ -3092,8 +3119,7 @@
+ 		}
+ 	}
+ 
+-	/* probe has succeeded for this instance, increment instance index */
+-	instance++;
++	/* the instance slot stays taken until the device unbinds (instance_take) */
+ 
+ 	dev_info(xhdmi->dev, "probe successful\n");
+ 	return component_add(xhdmi->dev, &xlnx_drm_hdmi_component_ops);
+diff -ru a/hdmi/xilinx-hdmirx.c b/hdmi/xilinx-hdmirx.c
+--- a/hdmi/xilinx-hdmirx.c	2025-09-09 18:05:35.000000000 +0200
++++ b/hdmi/xilinx-hdmirx.c	2026-10-11 10:02:29.558244927 +0200
+@@ -22,6 +22,7 @@
+ #include <linux/xilinx-v4l2-controls.h>
+ #include <linux/v4l2-dv-timings.h>
+ #include <linux/firmware.h>
++#include <linux/bitmap.h>
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/hdmi.h>
+@@ -1576,6 +1577,29 @@
+  * Platform Device Driver
+  */
+ static int instance = 0;
++/*
++ * Instance slots that are freed again when a device unbinds. The baseline drivers index fixed tables of
++ * XPAR_XV_HDMIRX_NUM_INSTANCES entries with this counter, and the probe only ever incremented it: after that many probes (every
++ * reload of a device-tree overlay is one) CfgInitialize failed and the TX error path crashed. A slot is
++ * taken at probe start and released by devres when the device unbinds or the probe fails.
++ */
++static DECLARE_BITMAP(instance_used, XPAR_XV_HDMIRX_NUM_INSTANCES);
++
++static void instance_release(void *slot)
++{
++	clear_bit((long)slot, instance_used);
++}
++
++static int instance_take(struct device *dev)
++{
++	instance = find_first_zero_bit(instance_used, XPAR_XV_HDMIRX_NUM_INSTANCES);
++	if (instance >= XPAR_XV_HDMIRX_NUM_INSTANCES) {
++		dev_err(dev, "no free instance slot (XPAR_XV_HDMIRX_NUM_INSTANCES in use)\n");
++		return -ENOSPC;
++	}
++	set_bit(instance, instance_used);
++	return devm_add_action_or_reset(dev, instance_release, (void *)(long)instance);
++}
+ /* TX uses [1, 127] and RX uses [128, 254] */
+ /* The HDCP22 timer uses an additional offset of +64 */
+ #define RX_DEVICE_ID_BASE 128
+@@ -2146,6 +2170,9 @@
+ 	u32 Status;
+ 
+ 	dev_info(&pdev->dev, "probe started\n");
++	ret = instance_take(&pdev->dev);
++	if (ret)
++		return ret;
+ 	/* allocate zeroed HDMI RX device structure */
+ 	xhdmi = devm_kzalloc(&pdev->dev, sizeof(*xhdmi), GFP_KERNEL);
+ 	if (!xhdmi)
+@@ -2568,8 +2595,7 @@
+ 	XV_HdmiRxSs_IntrEnable(HdmiRxSsPtr);
+ 	spin_unlock_irqrestore(&xhdmi->irq_lock, flags);
+ 
+-	/* probe has succeeded for this instance, increment instance index */
+-	instance++;
++	/* the instance slot stays taken until the device unbinds (instance_take) */
+ 
+ 	if (xhdmi->audio_enabled) {
+ 		ret = hdmirx_register_aud_dev(xhdmi->dev);

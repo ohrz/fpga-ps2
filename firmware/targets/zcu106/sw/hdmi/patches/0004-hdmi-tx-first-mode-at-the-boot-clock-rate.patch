@@ -1,0 +1,41 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): xilinx-hdmi-tx, first mode at the rate the TX reference clock already has.
+
+xlnx_drm_hdmi_encoder_atomic_mode_set resets the frequency detection of the PHY (XVphy_ClkDetFreqReset) when the
+new mode has the reference clock of the previous one, since an unchanged clock raises no TX frequency event. The
+first mode after probe has no previous one (PrevPhyTxRefClock 0), but the Si5324 already runs at the
+clock-frequency of the device tree (ZCU106: 148.5 MHz). A first mode of 1080p60 (TX reference 148.5 MHz, the
+preferred mode of the lab's HDMI capture) therefore left the clock unchanged without the reset: VPHY log
+"GT TX reconfig done" and then nothing (no MMCM reconfig, no lock), HDMI TX log "TX Set Stream" without "TX Stream
+is Up", no vblank, flip_done timeouts every 10 s (2026-11-07; 1920x1200 at 193.155 MHz changed the clock and
+worked). The rate of the clock before clk_set_rate now counts as the previous reference clock when it equals the
+new one.
+
+Applied by build-hdmi-modules.sh after 0003.
+
+--- a/hdmi/xilinx_drm_hdmi.c	2026-11-07 12:48:43.336087465 +0100
++++ b/hdmi/xilinx_drm_hdmi.c	2026-11-07 12:48:51.376602022 +0100
+@@ -1451,6 +1451,7 @@
+ 	XHdmiC_VSIF *VSIFPtr;
+ 	u32 TmdsClock = 0;
+ 	u32 PrevPhyTxRefClock = 0;
++	unsigned long prev_tmds_rate;
+ 	u32 Result;
+ 	u32 drm_fourcc;
+ 	int ret;
+@@ -1700,6 +1701,16 @@
+ 
+ 	dev_dbg(xhdmi->dev,"adjusted_mode->clock = %u Hz\n", adjusted_mode->clock);
+ 
++	/*
++	 * The first mode after probe has no previous PHY reference clock (PrevPhyTxRefClock 0), but the clock
++	 * generator already runs at the rate of its device tree (ZCU106: Si5324 148.5 MHz). A first mode with that
++	 * rate (1080p60) did not change the clock, the PHY saw no TX frequency event and the stream never came up
++	 * (no vblank, flip_done timeouts). Treat an unchanged clock like a mode switch with the same frequency.
++	 */
++	prev_tmds_rate = clk_get_rate(xhdmi->tmds_clk);
++	if (prev_tmds_rate == adjusted_mode->clock * (unsigned long)1000)
++		PrevPhyTxRefClock = xhdmi->isvphy ? VphyPtr->HdmiTxRefClkHz : XGtPhyPtr->HdmiTxRefClkHz;
++
+ 	/* request required tmds clock rate */
+ 	ret = clk_set_rate(xhdmi->tmds_clk,
+ 			   adjusted_mode->clock * (unsigned long)1000);

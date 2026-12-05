@@ -1,0 +1,126 @@
+# Mutations of gs_blend.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K38 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation shift6
+<<<<
+resize(shift_right(s3_p(k), 7), 12)
+====
+resize(shift_right(s3_p(k), 6), 12)
+>>>>
+
+mutation round_not_floor
+<<<<
+resize(shift_right(s3_p(k), 7), 12)
+====
+resize(shift_right(s3_p(k) + 64, 7), 12)
+>>>>
+
+mutation always_clamp
+<<<<
+if s4.clamp = '1' and s4_sum(k) < 0 then
+====
+if s4_sum(k) < 0 then
+>>>>
+
+mutation pabe_ignored
+<<<<
+blend := i_abe = '1' and (i_pabe = '0' or i_a(7) = '1');
+      case i_c_sel is
+====
+blend := i_abe = '1';
+      case i_c_sel is
+>>>>
+
+mutation c3_is_zero
+<<<<
+        when others => cc := unsigned(i_fix);
+====
+        when "10"   => cc := unsigned(i_fix);
+        when others => cc := to_unsigned(0, 8);
+>>>>
+
+mutation ct24_dest_alpha_zero
+<<<<
+when FMT_24  => return to_unsigned(16#80#, 8);
+====
+when FMT_24  => return to_unsigned(0, 8);
+>>>>
+
+mutation fba_ignored
+<<<<
+      if i_fba = '1' then
+        a_out(7) := '1';
+      end if;
+====
+      null;
+>>>>
+
+mutation mask16_alpha_bit
+<<<<
+k16  := s4.mask(31) & s4.mask(23 downto 19)
+====
+k16  := '0' & s4.mask(23 downto 19)
+>>>>
+
+mutation ct24_upper_byte_not_kept
+<<<<
+m    := s4.mask or x"FF000000";
+====
+m    := s4.mask;
+>>>>
+
+mutation need_dst_ignores_mask
+<<<<
+if (blend and refs) or unsigned(used) /= 0 then
+====
+if (blend and refs) then
+>>>>
+
+mutation keep_alpha_ignored
+<<<<
+    if i_keep_alpha = '1' then
+      m(31 downto 24) := (others => '1');
+    end if;
+    used
+====
+    used
+>>>>
+
+mutation latency_4
+<<<<
+o_valid <= s4.valid;
+====
+o_valid <= s3.valid;
+>>>>
+
+mutation ct16_dest_expand
+<<<<
+c(0) := unsigned(d(4 downto 0) & "000");
+====
+c(0) := unsigned(d(4 downto 0) & "111");
+>>>>
+
+mutation b_sel3_is_dest
+<<<<
+      when "01"   => return cd;
+      when others => return to_unsigned(0, 8);
+====
+      when "01" | "11" => return cd;
+      when others => return to_unsigned(0, 8);
+>>>>
+
+mutation ct16_pack_bits
+<<<<
+p16  := c32(31) & c32(23 downto 19)
+====
+p16  := c32(31) & c32(20 downto 16)
+>>>>
+
+mutation z24_dest_alpha_80
+<<<<
+      when others  => return to_unsigned(0, 8);   -- FMT_24Z, FMT_16Z
+====
+      when FMT_24Z  => return to_unsigned(16#80#, 8);
+      when others  => return to_unsigned(0, 8);
+>>>>

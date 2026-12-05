@@ -1,0 +1,29 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): xilinx-hdmi-tx, DVI sinks only get single-link modes (<= 165 MHz).
+
+A DVI monitor behind an HDMI-DVI adapter is single link (at most 165 MHz pixel clock), but its EDID may announce
+dual-link modes as preferred: Dell U2711 2560x1440 at 241.5 MHz, which flickered or stayed black. Until now the
+board's uEnv.txt forced video=HDMI-A-1:1920x1200@60 for it, also at the lab's HDMI capture (which then scaled it
+down to 1080p). mode_valid now limits sinks with an EDID without HDMI vendor block (display_info.is_hdmi false,
+the same test that already switches the TX to DVI) to 165 MHz; the fbdev then takes the preferred mode of an HDMI
+sink (capture: 1080p60) or the largest single-link mode of a DVI monitor (U2711: 1920x1200@60, 154 MHz), and
+uEnv.txt needs no video= any more.
+
+--- a/hdmi/xilinx_drm_hdmi.c	2026-11-07 13:08:26.435487966 +0100
++++ b/hdmi/xilinx_drm_hdmi.c	2026-11-07 13:11:59.696270230 +0100
+@@ -1146,6 +1146,16 @@
+ 	/* HDMI 2.0 sink connected? */
+ 	if (xhdmi->is_hdmi_20_sink)
+ 		max_rate = 600 * 1000;
++	/*
++	 * DVI sink (EDID without HDMI vendor block, e.g. a monitor behind an
++	 * HDMI-DVI adapter): single link, at most 165 MHz. Such monitors may
++	 * announce dual-link modes as preferred (Dell U2711: 2560x1440, 241.5 MHz),
++	 * which flicker or stay black; without them the fbdev takes the largest
++	 * single-link mode (U2711: 1920x1200@60, 154 MHz). Independent of the
++	 * SCDC test above: the EDID decides the stream type (DVI in get_modes).
++	 */
++	if (xhdmi->have_edid && !connector->display_info.is_hdmi)
++		max_rate = 165 * 1000;
+ 	/* pixel clock too high for sink? */
+ 	if (mode->clock > max_rate)
+ 		status = MODE_CLOCK_HIGH;

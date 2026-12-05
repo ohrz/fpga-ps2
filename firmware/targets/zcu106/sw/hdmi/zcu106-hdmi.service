@@ -1,0 +1,14 @@
+[Unit]
+Description=ZCU106 HDMI in/out drivers (zcu106_hdmi design)
+After=local-fs.target systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# xilinx-hdmi-tx loads only here (modprobe.d blacklist against udev); its first modeset can wait ~100 s without a
+# TX stream, longer than the default start timeout of 90 s
+TimeoutStartSec=300
+ExecStart=/opt/zcu106-hdmi/zcu106-hdmi-start.sh
+
+[Install]
+WantedBy=multi-user.target

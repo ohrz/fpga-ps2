@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Title   : Device tree overlay of the two Cortex-R5F cores (RPU) in split mode
+ * File    : zcu106-rpu.dtso
+ * Author  : Konstantin Schmidt (mr_pleasant@gmx.de)
+ * Company : OHRZ
+ * Created : 2026-11-24
+ *
+ * Description:
+ * Step RP0 of PLAN_PERFORMANCE.md section 17. The overlay adds the R5F cluster
+ * to the running kernel (configfs, no new boot). The base DTB
+ * (system-zcu106-hdmi.dtb of the base system, also the GS DTB) has __symbols__ with
+ * the labels zynqmp_firmware, rproc_0_fw_image and rproc_1_fw_image. The
+ * kernel has CONFIG_XLNX_R5_REMOTEPROC=y.
+ *
+ * The binding is Documentation/devicetree/bindings/remoteproc/
+ * xlnx,zynqmp-r5fss.yaml of the kernel tree 6.12 (split mode example).
+ * Split mode: each core has ATCM 64 KiB at the device address 0x0 and BTCM
+ * 64 KiB at 0x20000. Power domain numbers: PD_RPU_0 7, PD_RPU_1 8,
+ * PD_R5_0_ATCM 15, PD_R5_0_BTCM 16, PD_R5_1_ATCM 17, PD_R5_1_BTCM 18
+ * (include/dt-bindings/power/xlnx-zynqmp-power.h).
+ *
+ * memory-region: the two regions of 256 KiB of the base DTB (no-map,
+ * 0x3ED00000 and 0x3EF00000). The firmware of RP0 runs from the TCM only, thus
+ * these regions are shared memory between the A53 and the R5F.
+ * There are no mailboxes and no vrings: the firmware has no resource table.
+ *
+ * Use (root on the board):
+ *   mkdir /sys/kernel/config/device-tree/overlays/rpu
+ *   cat zcu106-rpu.dtbo > /sys/kernel/config/device-tree/overlays/rpu/dtbo
+ *   ls /sys/class/remoteproc
+ *
+ * Build: dtc -@ -I dts -O dtb -o zcu106-rpu.dtbo zcu106-rpu.dtso
+ *
+ * Copyright (c) 2026 by OHRZ
+ */
+
+/dts-v1/;
+/plugin/;
+
+&{/} {
+	rpu_cluster: remoteproc@ffe00000 {
+		compatible = "xlnx,zynqmp-r5fss";
+		xlnx,cluster-mode = <0>;
+		xlnx,tcm-mode = <0>;
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges = <0x0 0x0 0x0 0xffe00000 0x0 0x10000>,
+			 <0x0 0x20000 0x0 0xffe20000 0x0 0x10000>,
+			 <0x1 0x0 0x0 0xffe90000 0x0 0x10000>,
+			 <0x1 0x20000 0x0 0xffeb0000 0x0 0x10000>;
+
+		r5f@0 {
+			compatible = "xlnx,zynqmp-r5f";
+			reg = <0x0 0x0 0x0 0x10000>, <0x0 0x20000 0x0 0x10000>;
+			reg-names = "atcm0", "btcm0";
+			power-domains = <&zynqmp_firmware 7>,
+					<&zynqmp_firmware 15>,
+					<&zynqmp_firmware 16>;
+			memory-region = <&rproc_0_fw_image>;
+		};
+
+		r5f@1 {
+			compatible = "xlnx,zynqmp-r5f";
+			reg = <0x1 0x0 0x0 0x10000>, <0x1 0x20000 0x0 0x10000>;
+			reg-names = "atcm0", "btcm0";
+			power-domains = <&zynqmp_firmware 8>,
+					<&zynqmp_firmware 17>,
+					<&zynqmp_firmware 18>;
+			memory-region = <&rproc_1_fw_image>;
+		};
+	};
+};

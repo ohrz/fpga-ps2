@@ -1,0 +1,736 @@
+# Mutations of gs_fbout.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K55 in KNOWLEDGE.md (frame buffer writer, placement, double buffer, drop rules).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation offx_not_multiple_of_4
+<<<<
+              else offx := ((FB_W - wfull) / 2 / 4) * 4; nout := wfull; end if;
+====
+              else offx := (FB_W - wfull) / 2; nout := wfull; end if;
+>>>>
+
+mutation offy_rounds_up
+<<<<
+              else offy := (FB_H - hfull) / 2; rows := hfull; end if;
+====
+              else offy := (FB_H - hfull + 1) / 2; rows := hfull; end if;
+>>>>
+
+mutation last_beat_pixels_zero_is_zero
+<<<<
+              if nlast = 0 then nlast := 4; end if;
+====
+
+>>>>
+
+mutation beats_round_down
+<<<<
+              r_beats <= (nout + 3) / 4;
+====
+              r_beats <= nout / 4;
+>>>>
+
+mutation rows_not_cut_at_buffer_end
+<<<<
+              if hfull >= FB_H then offy := 0; rows := FB_H;
+====
+              if hfull >= FB_H then offy := 0; rows := hfull;
+>>>>
+
+mutation width_limit_off_by_one
+<<<<
+              if w = 0 or w > MAX_W or h = 0 then
+====
+              if w = 0 or w >= MAX_W or h = 0 then
+>>>>
+
+mutation busy_frame_not_ignored
+<<<<
+              v_lost := '1'; v_on := '0';
+====
+              v_lost := '0'; v_on := '0';
+>>>>
+
+mutation frame_done_before_responses
+<<<<
+           and awvalid_r = '0' and w_act = '0' and wv = '0' and pend_b = 0 then
+====
+           and awvalid_r = '0' and w_act = '0' and wv = '0' then
+>>>>
+
+mutation bad_frame_not_dropped
+<<<<
+          if bad_in = '1' or berr = '1' then
+====
+          if berr = '1' then
+>>>>
+
+mutation front_is_next_back_buffer
+<<<<
+            front <= wb;
+====
+            front <= not wb;
+>>>>
+
+mutation buffer_roles_not_swapped
+<<<<
+            wb <= not wb;
+====
+            wb <= wb;
+>>>>
+
+mutation back_buffer_inverted
+<<<<
+              if wb = '0' then base := unsigned(i_base0); else base := unsigned(i_base1); end if;
+====
+              if wb = '1' then base := unsigned(i_base0); else base := unsigned(i_base1); end if;
+>>>>
+
+mutation burst_length_not_decremented
+<<<<
+awlen_r   <= std_logic_vector(to_unsigned(len - 1, 8));
+====
+awlen_r   <= std_logic_vector(to_unsigned(len, 8));
+>>>>
+
+mutation address_step_8_bytes
+<<<<
+              aw_addr  <= aw_addr + to_unsigned(len * 16, 32);
+====
+              aw_addr  <= aw_addr + to_unsigned(len * 8, 32);
+>>>>
+
+mutation burst_crosses_4k
+<<<<
+    n := 256 - to_integer(a(11 downto 4));
+====
+    n := 257 - to_integer(a(11 downto 4));
+>>>>
+
+mutation row_stride_plus_16_on_address_side
+<<<<
+              aw_addr  <= aw_row + to_unsigned(STRIDE_BYTES, 32);
+====
+              aw_addr  <= aw_row + to_unsigned(STRIDE_BYTES + 16, 32);
+>>>>
+
+mutation row_outside_buffer_written
+<<<<
+          if y >= r_rows then
+            -- row outside of the buffer: skip it (and the next repeat of it)
+====
+          if y > r_rows then
+            -- row outside of the buffer: skip it (and the next repeat of it)
+>>>>
+
+mutation address_valid_dropped_without_ready
+<<<<
+      hs := (awvalid_r = '1' and i_axi_awready = '1');
+====
+      hs := (awvalid_r = '1');
+>>>>
+
+mutation write_data_overwritten_without_ready
+<<<<
+free := (wv = '0') or (i_axi_wready = '1');
+====
+free := true;
+>>>>
+
+mutation last_beat_flag_one_early
+<<<<
+            if cur_m1 = 0 then wl <= '1'; else wl <= '0'; end if;
+====
+            if cur_m1 = 1 then wl <= '1'; else wl <= '0'; end if;
+>>>>
+
+mutation strobe_of_last_beat_one_pixel_more
+<<<<
+if k >= r_nlast then strb(4 * k + 3 downto 4 * k) := "0000"; end if;
+====
+if k > r_nlast then strb(4 * k + 3 downto 4 * k) := "0000"; end if;
+>>>>
+
+mutation repeat_first_half_swapped
+<<<<
+p := q1 & q1 & q0 & q0;
+====
+p := q0 & q0 & q1 & q1;
+>>>>
+
+mutation repeat_second_half_uses_first_pair
+<<<<
+p := q3 & q3 & q2 & q2;
+====
+p := q1 & q1 & q0 & q0;
+>>>>
+
+mutation green_blue_swapped
+<<<<
+            case v_x mod 4 is
+              when 0 => ring0(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+              when 1 => ring1(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+              when 2 => ring2(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+              when others => ring3(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+            end case;
+====
+            case v_x mod 4 is
+              when 0 => ring0(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_b & i_g;
+              when 1 => ring1(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_b & i_g;
+              when 2 => ring2(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_b & i_g;
+              when others => ring3(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_b & i_g;
+            end case;
+>>>>
+
+mutation x_byte_not_written
+<<<<
+            case v_x mod 4 is
+              when 0 => ring0(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+              when 1 => ring1(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+              when 2 => ring2(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+              when others => ring3(v_slot * SLOT_W + v_x / 4) <= X_BYTE & i_r & i_g & i_b;
+            end case;
+====
+            case v_x mod 4 is
+              when 0 => ring0(v_slot * SLOT_W + v_x / 4) <= x"00" & i_r & i_g & i_b;
+              when 1 => ring1(v_slot * SLOT_W + v_x / 4) <= x"00" & i_r & i_g & i_b;
+              when 2 => ring2(v_slot * SLOT_W + v_x / 4) <= x"00" & i_r & i_g & i_b;
+              when others => ring3(v_slot * SLOT_W + v_x / 4) <= x"00" & i_r & i_g & i_b;
+            end case;
+>>>>
+
+mutation frame_counter_steps_two
+<<<<
+            frame_cnt <= frame_cnt + 1;
+====
+            frame_cnt <= frame_cnt + 2;
+>>>>
+
+mutation drop_counter_not_counted_for_busy_frame
+<<<<
+              frame_drop_r <= '1';
+              drop_cnt <= drop_cnt + 1;
+            else
+              in_eof <= '1';
+====
+              frame_drop_r <= '1';
+            else
+              in_eof <= '1';
+>>>>
+
+mutation height_zero_accepted
+<<<<
+              if w = 0 or w > MAX_W or h = 0 then
+====
+              if w = 0 or w > MAX_W then
+>>>>
+
+mutation width_zero_accepted
+<<<<
+              if w = 0 or w > MAX_W or h = 0 then
+====
+              if w > MAX_W or h = 0 then
+>>>>
+
+mutation width_above_max_accepted
+<<<<
+              if w = 0 or w > MAX_W or h = 0 then
+====
+              if w = 0 or h = 0 then
+>>>>
+
+mutation short_row_not_detected
+<<<<
+              if v_x /= v_w - 1 then v_bad := '1'; v_on := '0'; end if;
+====
+              null;
+>>>>
+
+mutation long_row_not_detected
+<<<<
+            elsif v_x = v_w - 1 then
+              v_bad := '1'; v_on := '0';          -- row is longer than i_width
+            else
+====
+            else
+>>>>
+
+mutation write_error_ignored
+<<<<
+        if i_axi_bresp /= "00" then berr <= '1'; end if;
+====
+        null;
+>>>>
+
+mutation bresp_only_slverr
+<<<<
+        if i_axi_bresp /= "00" then berr <= '1'; end if;
+====
+        if i_axi_bresp = "10" then berr <= '1'; end if;
+>>>>
+
+mutation bresp_only_bit_1
+<<<<
+        if i_axi_bresp /= "00" then berr <= '1'; end if;
+====
+        if i_axi_bresp(1) = '1' then berr <= '1'; end if;
+>>>>
+
+mutation bresp_only_bit_0
+<<<<
+        if i_axi_bresp /= "00" then berr <= '1'; end if;
+====
+        if i_axi_bresp(0) = '1' then berr <= '1'; end if;
+>>>>
+
+mutation reset_front_buffer_zero
+<<<<
+        fstate <= F_IDLE; wb <= '0'; front <= '1'; rx_on <= '0'; lost <= '0'; bad_in <= '0';
+====
+        fstate <= F_IDLE; wb <= '0'; front <= '0'; rx_on <= '0'; lost <= '0'; bad_in <= '0';
+>>>>
+
+mutation reset_keeps_back_buffer
+<<<<
+        fstate <= F_IDLE; wb <= '0'; front <= '1'; rx_on <= '0'; lost <= '0'; bad_in <= '0';
+====
+        fstate <= F_IDLE; front <= '1'; rx_on <= '0'; lost <= '0'; bad_in <= '0';
+>>>>
+
+mutation reset_keeps_frame_counter
+<<<<
+        frame_cnt <= (others => '0'); drop_cnt <= (others => '0');
+====
+        drop_cnt <= (others => '0');
+>>>>
+
+mutation reset_keeps_drop_counter
+<<<<
+        frame_cnt <= (others => '0'); drop_cnt <= (others => '0');
+====
+        frame_cnt <= (others => '0');
+>>>>
+
+mutation line_buffer_overrun_one_row_late
+<<<<
+              if v_started - w_line >= LINES then
+====
+              if v_started - w_line > LINES then
+>>>>
+
+mutation burst_limit_ignored
+<<<<
+    if n > MAX_BEATS then n := MAX_BEATS; end if;
+====
+    null;
+>>>>
+
+# ---- burst path (2026-11-08): address register, burst queue and data channel without idle clocks
+
+mutation row_stride_plus_16_on_row_register
+<<<<
+              aw_row   <= aw_row + to_unsigned(STRIDE_BYTES, 32);
+====
+              aw_row   <= aw_row + to_unsigned(STRIDE_BYTES + 16, 32);
+>>>>
+
+mutation first_row_address_stale
+<<<<
+          aw_init <= '0'; aw_row <= r_row0; aw_addr <= r_row0; aw_rem <= r_beats;
+====
+          aw_init <= '0'; aw_row <= r_row0; aw_addr <= aw_row; aw_rem <= r_beats;
+>>>>
+
+mutation first_row_not_loaded
+<<<<
+        if aw_init = '1' then
+====
+        if false then
+>>>>
+
+mutation next_row_beats_not_loaded
+<<<<
+              aw_rem   <= r_beats;
+              if aw_rep = V_REP - 1
+====
+              aw_rem   <= aw_rem;
+              if aw_rep = V_REP - 1
+>>>>
+
+mutation next_row_address_not_advanced
+<<<<
+              aw_addr  <= aw_row + to_unsigned(STRIDE_BYTES, 32);
+====
+              aw_addr  <= aw_row;
+>>>>
+
+mutation incomplete_row_gets_an_address
+<<<<
+        elsif aw_line < lines_done then
+====
+        elsif aw_line <= lines_done then
+>>>>
+
+mutation address_register_overwritten_before_ready
+<<<<
+          elsif (awvalid_r = '0' or i_axi_awready = '1') and lead < AW_AHEAD then
+====
+          elsif lead < AW_AHEAD then
+>>>>
+
+mutation address_one_burst_in_two_clocks
+<<<<
+          elsif (awvalid_r = '0' or i_axi_awready = '1') and lead < AW_AHEAD then
+====
+          elsif awvalid_r = '0' and lead < AW_AHEAD then
+>>>>
+
+mutation last_burst_flag_always_zero
+<<<<
+            desc(aw_wp) <= last & std_logic_vector(to_unsigned(len - 1, 8));
+====
+            desc(aw_wp) <= '0' & std_logic_vector(to_unsigned(len - 1, 8));
+>>>>
+
+mutation last_burst_flag_always_one
+<<<<
+            desc(aw_wp) <= last & std_logic_vector(to_unsigned(len - 1, 8));
+====
+            desc(aw_wp) <= '1' & std_logic_vector(to_unsigned(len - 1, 8));
+>>>>
+
+mutation queue_write_pointer_wraps_early
+<<<<
+          if aw_wp = AW_AHEAD - 1 then aw_wp <= 0; else aw_wp <= aw_wp + 1; end if;
+====
+          if aw_wp = AW_AHEAD - 2 then aw_wp <= 0; else aw_wp <= aw_wp + 1; end if;
+>>>>
+
+mutation queue_read_pointer_wraps_early
+<<<<
+              if w_rp = AW_AHEAD - 1 then w_rp <= 0; else w_rp <= w_rp + 1; end if;
+====
+              if w_rp = AW_AHEAD - 2 then w_rp <= 0; else w_rp <= w_rp + 1; end if;
+>>>>
+
+mutation queue_entry_not_taken
+<<<<
+              if w_rp = AW_AHEAD - 1 then w_rp <= 0; else w_rp <= w_rp + 1; end if;
+====
+              null;
+>>>>
+
+mutation queue_start_not_counted
+<<<<
+              w_cnt <= w_cnt + 1;
+====
+              null;
+>>>>
+
+mutation queue_depth_one_more
+<<<<
+          elsif (awvalid_r = '0' or i_axi_awready = '1') and lead < AW_AHEAD then
+====
+          elsif (awvalid_r = '0' or i_axi_awready = '1') and lead <= AW_AHEAD then
+>>>>
+
+mutation queue_depth_one_less
+<<<<
+          elsif (awvalid_r = '0' or i_axi_awready = '1') and lead < AW_AHEAD then
+====
+          elsif (awvalid_r = '0' or i_axi_awready = '1') and lead + 1 < AW_AHEAD then
+>>>>
+
+mutation queue_lead_ignores_started_bursts
+<<<<
+        lead := to_integer(aw_cnt - w_cnt);
+====
+        lead := to_integer(aw_cnt - w_cnt) mod 2;
+>>>>
+
+# W and AW are independent (AXI4 A3.3.1, K55). The two mutations below make the data channel wait for the address
+# handshake again. Only the runs with W_BEFORE_AW = true (axi_mem_model gives AWREADY only after WVALID) kill them:
+# the unit then waits for AWREADY and the model waits for WVALID (TIMEOUT).
+mutation data_waits_for_address_handshake
+<<<<
+        elsif aw_cnt /= w_cnt then
+====
+        elsif aw_cnt /= w_cnt and awvalid_r = '0' then
+>>>>
+
+mutation data_starts_with_address_ready
+<<<<
+        elsif aw_cnt /= w_cnt then
+====
+        elsif aw_cnt /= w_cnt and (awvalid_r = '0' or i_axi_awready = '1') then
+>>>>
+
+mutation queue_write_pointer_not_reset
+<<<<
+        aw_init <= '1'; aw_line <= 0; aw_rep <= 0; awvalid_r <= '0'; aw_cnt <= (others => '0'); aw_wp <= 0;
+====
+        aw_init <= '1'; aw_line <= 0; aw_rep <= 0; awvalid_r <= '0'; aw_cnt <= (others => '0');
+>>>>
+
+mutation queue_read_pointer_not_reset
+<<<<
+        w_rp <= 0;
+====
+        null;
+>>>>
+
+mutation started_bursts_not_reset
+<<<<
+        w_act <= '0'; w_line <= 0; w_rep <= 0; w_slot <= 0; w_grp <= 0; w_ph <= 0; w_cnt <= (others => '0');
+====
+        w_act <= '0'; w_line <= 0; w_rep <= 0; w_slot <= 0; w_grp <= 0; w_ph <= 0;
+>>>>
+
+mutation burst_start_waits_for_free_register
+<<<<
+        elsif aw_cnt /= w_cnt then
+====
+        elsif aw_cnt /= w_cnt and wv = '0' then
+>>>>
+
+mutation burst_counter_not_decremented
+<<<<
+              w_act <= '1'; w_bl <= cur_m1 - 1; w_rl <= cur_rl;
+====
+              w_act <= '1'; w_bl <= cur_m1; w_rl <= cur_rl;
+>>>>
+
+mutation open_burst_row_flag_not_stored
+<<<<
+              w_act <= '1'; w_bl <= cur_m1 - 1; w_rl <= cur_rl;
+====
+              w_act <= '1'; w_bl <= cur_m1 - 1; w_rl <= '0';
+>>>>
+
+mutation strobe_cut_at_each_burst_end
+<<<<
+            if cur_m1 = 0 and cur_rl = '1' then
+              -- last beat of the row: only the pixels of the row
+====
+            if cur_m1 = 0 then
+              -- last beat of the row: only the pixels of the row
+>>>>
+
+mutation row_ends_at_each_burst_end
+<<<<
+            if cur_m1 = 0 and cur_rl = '1' then
+              -- last beat of the row: next row (or the next repeat of this row)
+====
+            if cur_m1 = 0 then
+              -- last beat of the row: next row (or the next repeat of this row)
+>>>>
+
+mutation phase_not_cleared_at_row_end
+<<<<
+              w_grp <= 0; w_ph <= 0;
+              if w_rep = V_REP - 1 then
+====
+              w_grp <= 0;
+              if w_rep = V_REP - 1 then
+>>>>
+
+mutation group_not_cleared_at_row_end
+<<<<
+              w_grp <= 0; w_ph <= 0;
+              if w_rep = V_REP - 1 then
+====
+              w_ph <= 0;
+              if w_rep = V_REP - 1 then
+>>>>
+
+mutation repeat_row_not_written_again
+<<<<
+              else
+                w_rep <= w_rep + 1;
+              end if;
+            elsif H_REP = 2 and w_ph = 0 then
+====
+              else
+                w_rep <= 0; w_line <= w_line + 1;
+                if w_slot = LINES - 1 then w_slot <= 0; else w_slot <= w_slot + 1; end if;
+              end if;
+            elsif H_REP = 2 and w_ph = 0 then
+>>>>
+
+mutation slot_not_wrapped_at_row_end
+<<<<
+              if w_rep = V_REP - 1 then
+                w_rep <= 0; w_line <= w_line + 1;
+                if w_slot = LINES - 1 then w_slot <= 0; else w_slot <= w_slot + 1; end if;
+              else
+====
+              if w_rep = V_REP - 1 then
+                w_rep <= 0; w_line <= w_line + 1;
+                if w_slot = LINES - 2 then w_slot <= 0; else w_slot <= w_slot + 1; end if;
+              else
+>>>>
+
+mutation skip_row_not_detected_by_data_channel
+<<<<
+          if w_line * V_REP + w_rep >= r_rows then
+====
+          if w_line * V_REP + w_rep > r_rows then
+>>>>
+
+mutation skip_row_never_by_data_channel
+<<<<
+        elsif w_line < lines_done then
+          -- no burst for this row
+====
+        elsif false then
+          -- no burst for this row
+>>>>
+
+mutation row_start_waits_for_free_register
+<<<<
+        elsif aw_cnt /= w_cnt then
+====
+        elsif aw_cnt /= w_cnt and (w_grp /= 0 or wv = '0') then
+>>>>
+
+# ---- stall output o_ready (STALL_EN): the unit takes a pixel only with o_ready, o_ready is low when the next first pixel
+# of a row has no free row in the line buffer
+
+mutation stall_one_row_too_early
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES - 1 then
+>>>>
+
+mutation stall_one_row_too_late
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl > LINES then
+>>>>
+
+mutation stall_pixel_taken_without_ready
+<<<<
+        v_take := i_valid and ready_r;          -- the pixel moves only with o_ready
+====
+        v_take := i_valid;                      -- the pixel moves only with o_ready
+>>>>
+
+mutation stall_output_inverted
+<<<<
+  o_ready       <= ready_r;
+====
+  o_ready       <= not ready_r;
+>>>>
+
+mutation stall_never_low
+<<<<
+          ready_r <= '0';
+====
+          ready_r <= '1';
+>>>>
+
+mutation stall_generic_ignored
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+>>>>
+
+mutation stall_counts_started_rows_one_clock_late
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if STALL_EN and v_on = '1' and v_x = 0 and in_started - v_wl >= LINES then
+>>>>
+
+mutation stall_tests_column_one_clock_late
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if STALL_EN and v_on = '1' and in_x = 0 and v_started - v_wl >= LINES then
+>>>>
+
+mutation stall_in_the_middle_of_a_row
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if STALL_EN and v_on = '1' and v_started - v_wl >= LINES then
+>>>>
+
+mutation stall_without_active_frame
+<<<<
+        if STALL_EN and v_on = '1' and v_x = 0 and v_started - v_wl >= LINES then
+====
+        if STALL_EN and v_x = 0 and v_started - v_wl >= LINES then
+>>>>
+
+mutation stall_stale_w_line_at_frame_start
+<<<<
+        if fstate = F_IDLE then v_wl := 0; else v_wl := w_line; end if;
+====
+        v_wl := w_line;
+>>>>
+
+# ---- Notes (2026-11-08)
+#
+# Burst path: the address channel gives one burst address in each clock, a queue of AW_AHEAD entries carries the beats and
+# the last-burst flag to the data channel, and the data channel has no idle clock between two bursts and between two rows
+# (K55). The list has 87 mutations, all KILLED (nvc, hdl-mutate.sh, 19 runs, 6 jobs).
+#
+# W before AW (2026-11-08, K55): the burst goes into the queue when the address channel loads the address register. The
+# data channel does not wait for AWREADY (AXI4 A3.3.1). Runs 17 to 19 use axi_mem_model with W_BEFORE_AW = true: the
+# model gives AWREADY only after WVALID. data_waits_for_address_handshake and data_starts_with_address_ready make the
+# data wait for the address again. A run with only configuration 17 kills both (TIMEOUT: frame does not end). The full
+# list kills them earlier, in run 1 (directed stall test, see below). queue_ignores_address_register is replaced by
+# queue_lead_ignores_started_bursts, because the count of the open address is not in the code now.
+#
+# The testbench has 19 runs. Runs 1 to 9 use the model axi_mem_model (one address at a time, 3 idle clocks between two
+# bursts). Runs 10 to 16 use the slave with an address queue (AW_Q > 0): it accepts addresses in advance, and the unit fills
+# the burst queue. Only these runs show the logic for bursts without a gap:
+#  * Run 10 (2x2 repeat, ideal slave) and run 12 (bursts of one beat) have the rate test (RATE_CHECK): the clocks with a ready
+#    slave, an open burst and no data must be 4 or less (large frame), and the stall of the input must be short.
+#    address_one_burst_in_two_clocks, burst_start_waits_for_free_register, row_start_waits_for_free_register and
+#    queue_depth_one_less are killed there. They do not change the data, only the rate.
+#  * Runs 10, 11, 13 and 14 (gaps in WREADY, queue of 1 to 16 entries) fill the burst queue: queue_depth_one_more and
+#    queue_lead_ignores_started_bursts overwrite an entry of the queue and give a wrong picture.
+#  * Run 13 (AW_AHEAD 1) and run 12 (AW_AHEAD 3, not a power of 2) test the wrap of the pointers.
+#  * address_register_overwritten_before_ready and address_valid_dropped_without_ready are killed by the AXI stability
+#    check (AW request changed before awready) and by a wrong picture. They need gaps in AWREADY.
+# The mutations that give a TIMEOUT or a range error in the unit change the order of the bursts or the rows. The testbench
+# finds them as a hang or as a wrong index (queue_start_not_counted, last_burst_flag_always_one, group_not_cleared_at_row_end).
+#
+# Stall state: the unit has the output o_ready and the generic STALL_EN (K55, K59). The 11 mutations "stall_*" are KILLED.
+# Runs 4 and 5 have STALL_EN = false (the drop path, the old mutations of the overrun test need them:
+# line_buffer_overrun_one_row_late). Runs 1 to 3 and 6 to 14 have the stall. The directed test with a stopped
+# AXI side counts the pixels that the unit takes before o_ready goes low (exactly n rows) for the widths 16, 1 and 4:
+# stall_one_row_too_early, stall_one_row_too_late, stall_never_low, stall_in_the_middle_of_a_row and
+# stall_pixel_taken_without_ready are killed there. n = LINES + 1 for a row of one beat and V_REP = 1: the data
+# channel puts the only beat of the first row into its output register without AWREADY, thus that row becomes free.
+# Else n = LINES. The random frames with a slow AXI side (runs 6 to 9) kill
+# stall_counts_started_rows_one_clock_late and stall_tests_column_one_clock_late (a drop). stall_output_inverted and
+# stall_without_active_frame stop the stream (TIMEOUT: o_ready stays low). stall_generic_ignored is killed by run 4
+# (STALL_EN = false: no drop, o_ready low). stall_stale_w_line_at_frame_start needs LINES = 1 (run 9) and a frame that
+# starts at the first clock after the end of the last frame (directed test "back to back"): the data channel clears
+# w_line one clock later than the first pixel.
+#
+# Directed tests (all runs): frames with width 0, height 0, width above MAX_W, a short row and a long row (each:
+# o_frame_drop, o_front, the counters and the strobe bytes), a write response with SLVERR, EXOKAY and DECERR in early and
+# later bursts, a line buffer overrun with a stopped AXI side, and a reset between frames (o_front, buffer roles, counters).
+# Note: width_zero_accepted and first_row_not_loaded are killed by a bound check in the simulator (a burst of 0 beats),
+# not by a compare.
+#
+# Equivalent (argument), not in the list:
+#  - frame_done_with_data_pending (no "wv = '0'" in the end condition): a pending W beat belongs to a burst without a
+#    B response. Thus pend_b is not 0 and the end condition is false in that case.
+#  - tall_picture_equal_to_buffer, wide_row_equal_to_buffer_is_cut ("> FB_H" or "> FB_W" in place of ">="): at the
+#    equal size both branches give the offset 0 and the size of the buffer.
+#  - burst_limit_equal ("n >= MAX_BEATS" in burst_len): at the equal case both branches give MAX_BEATS.
+#  - burst_limit_half ("(MAX_BEATS + 1) / 2" in place of MAX_BEATS in burst_len): the bursts are shorter, the data and
+#    their order do not change. The testbench checks only that a burst is not longer than MAX_BEATS (slave with AW_Q > 0).
+#  - base_alignment_not_forced (no "base(3 downto 0) := 0"): the input rule says that i_base0 and i_base1 are
+#    multiples of 16.
+#  - skip_keeps_repeat_count (aw_rep or w_rep not set to 0 when a row outside of the buffer is skipped): all rows after
+#    it are outside of the buffer too.
+#  - skip_keeps_slot (w_slot not advanced in the skip): no row of the frame follows. The next frame sets w_slot to 0.

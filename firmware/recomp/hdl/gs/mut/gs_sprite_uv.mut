@@ -1,0 +1,267 @@
+# Mutations of gs_sprite_uv.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules of K52 in KNOWLEDGE.md. The unit makes two tables with the fp32 units (K43).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation origin_x_is_vertex_1
+<<<<
+      if ia = '1' then k0_v := ky0; else k0_v := kx0; end if;
+====
+      if ia = '1' then k0_v := ky0; else k0_v := kx1; end if;
+>>>>
+
+mutation origin_y_is_x
+<<<<
+      if ia = '1' then k0_v := ky0; else k0_v := kx0; end if;
+====
+      if ia = '1' then k0_v := kx0; else k0_v := kx0; end if;
+>>>>
+
+mutation extent_x_wrong
+<<<<
+          kdx  <= kx1 - kx0;
+====
+          kdx  <= kx1 - kx0 + 16;
+>>>>
+
+mutation difference_of_t_uses_s
+<<<<
+          su_a <= a_t;
+====
+          su_a <= a_s;
+>>>>
+
+mutation difference_is_sum
+<<<<
+    port map (clk => clk, i_valid => su_v, i_a => su_b, i_b => su_a, i_sub => '1',
+====
+    port map (clk => clk, i_valid => su_v, i_a => su_b, i_b => su_a, i_sub => '0',
+>>>>
+
+mutation q_from_first_vertex
+<<<<
+            r_q       <= i_rgbaq(63 downto 32);
+====
+            r_q       <= i_st0(63 downto 32);
+>>>>
+
+mutation q_zero_not_replaced
+<<<<
+          if fp32_is_zero(r_q) then
+            q_eff <= F_ONE;
+          else
+            q_eff <= r_q;
+          end if;
+====
+          q_eff <= r_q;
+>>>>
+
+mutation stq_not_divided_by_q
+<<<<
+    port map (clk => clk, i_valid => '1', i_a => ad_res, i_b => q_eff, o_valid => open, o_res => dq_res);
+====
+    port map (clk => clk, i_valid => '1', i_a => ad_res, i_b => F_ONE, o_valid => open, o_res => dq_res);
+>>>>
+
+mutation fst_v_field_wrong
+<<<<
+            a_t <= f_u14(r_uv0(29 downto 16));
+====
+            a_t <= f_u14(r_uv0(28 downto 15));
+>>>>
+
+mutation fst_u_uses_12_bits
+<<<<
+            b_s <= f_u14(r_uv1(13 downto 0));
+====
+            b_s <= f_u14("00" & r_uv1(11 downto 0));
+>>>>
+
+mutation right_edge_inclusive
+<<<<
+          hi_x <= minimum(sc_x1, ceil16m1(mx_x));
+====
+          hi_x <= minimum(sc_x1, ceil16(mx_x));
+>>>>
+
+mutation top_edge_floor_not_ceil
+<<<<
+          lo_y <= maximum(sc_y0, ceil16(mn_y));
+====
+          lo_y <= maximum(sc_y0, shift_right(mn_y, 4));
+>>>>
+
+mutation empty_sprite_not_detected
+<<<<
+          if lo_x > hi_x or lo_y > hi_y then
+====
+          if lo_x > hi_x then
+>>>>
+
+mutation scanmsk_swapped
+<<<<
+    if (msk = "10" and y(0) = '0') or (msk = "11" and y(0) = '1') then
+====
+    if (msk = "11" and y(0) = '0') or (msk = "10" and y(0) = '1') then
+>>>>
+
+mutation scissor_x_max_wrong_field
+<<<<
+          sc_x1 := signed(resize(unsigned(r_scissor(26 downto 16)), 18));
+====
+          sc_x1 := signed(resize(unsigned(r_scissor(25 downto 16)), 18));
+>>>>
+
+# Chain of the table entries (fp32 units)
+
+mutation entry_n_adds_the_origin
+<<<<
+      n_v := signed(resize(ix, 14) & "0000") - resize(k0_v, 32);
+====
+      n_v := signed(resize(ix, 14) & "0000") + resize(k0_v, 32);
+>>>>
+
+mutation extent_of_y_uses_x
+<<<<
+          su_k <= std_logic_vector(resize(kdy, 32));
+====
+          su_k <= std_logic_vector(resize(kdx, 32));
+>>>>
+
+mutation divisor_of_y_uses_x
+<<<<
+  dv_b <= dkf_y when ta(TG_DIV)(11) = '1' else dkf_x;
+====
+  dv_b <= dkf_x;
+>>>>
+
+mutation difference_of_y_uses_x
+<<<<
+  ml_a <= d_t when ta(TG_MUL)(11) = '1' else d_s;
+====
+  ml_a <= d_s;
+>>>>
+
+mutation start_value_of_y_uses_x
+<<<<
+  ad_a <= a_t when ta(TG_ADD)(11) = '1' else a_s;
+====
+  ad_a <= a_s;
+>>>>
+
+mutation sum_is_difference
+<<<<
+    port map (clk => clk, i_valid => '1', i_a => ad_a, i_b => ml_res, i_sub => '0', o_valid => open, o_res => ad_res);
+====
+    port map (clk => clk, i_valid => '1', i_a => ad_a, i_b => ml_res, i_sub => '1', o_valid => open, o_res => ad_res);
+>>>>
+
+# Tables, write and read
+
+mutation fst_write_uses_stq_tap
+<<<<
+        wr_v    <= tv(TG_FST);
+        wr_ax   <= ta(TG_FST)(11);
+        wr_idx  <= ta(TG_FST)(10 downto 0);
+====
+        wr_v    <= tv(TG_FST);
+        wr_ax   <= ta(TG_STQ)(11);
+        wr_idx  <= ta(TG_STQ)(10 downto 0);
+>>>>
+
+mutation fst_float_not_delayed
+<<<<
+        wr_word <= ti_res(15 downto 0) & sf_dly(FP32_TO_INT_LATENCY);
+====
+        wr_word <= ti_res(15 downto 0) & sf_dly(FP32_TO_INT_LATENCY - 1);
+>>>>
+
+mutation fst_floor_is_float_part
+<<<<
+        wr_word <= ti_res(15 downto 0) & sf_dly(FP32_TO_INT_LATENCY);
+====
+        wr_word <= ti_res(31 downto 16) & sf_dly(FP32_TO_INT_LATENCY);
+>>>>
+
+mutation axis_of_write_inverted
+<<<<
+        if wr_ax = '0' then
+          x_tab(to_integer(unsigned(wr_idx))) <= wr_word;
+====
+        if wr_ax = '1' then
+          x_tab(to_integer(unsigned(wr_idx))) <= wr_word;
+>>>>
+
+mutation y_table_read_by_x
+<<<<
+        yq  <= y_tab(to_integer(y0p));
+====
+        yq  <= y_tab(to_integer(x0p));
+>>>>
+
+mutation fst_u_from_y_table
+<<<<
+          ou  <= xq(47 downto 32);
+====
+          ou  <= yq(47 downto 32);
+>>>>
+
+mutation fst_float_t_from_x_table
+<<<<
+          otf <= yq(31 downto 0);
+====
+          otf <= xq(31 downto 0);
+>>>>
+
+mutation stq_s_from_y_table
+<<<<
+          os  <= xq(31 downto 0);
+====
+          os  <= yq(31 downto 0);
+>>>>
+
+mutation y_range_starts_at_x
+<<<<
+              ia <= '1';
+              ix <= lo_y;
+====
+              ia <= '1';
+              ix <= lo_x;
+>>>>
+
+mutation y_range_ends_at_x
+<<<<
+            if ix = hi_y then
+              issuing <= '0';
+====
+            if ix = hi_x then
+              issuing <= '0';
+>>>>
+
+mutation x_range_ends_at_y
+<<<<
+            if ix = hi_x then
+              ia <= '1';
+====
+            if ix = hi_y then
+              ia <= '1';
+>>>>
+
+mutation stream_starts_before_tables_are_full
+<<<<
+          if pend = 0 and issuing = '0' and wr_v = '0' then
+====
+          if issuing = '0' then
+>>>>
+
+mutation chain_end_of_fst_not_closed
+<<<<
+      tv(TG_FST + 1) <= tv(TG_FST) and not r_fst;
+====
+      tv(TG_FST + 1) <= tv(TG_FST);
+>>>>
+
+# Equivalent, not in the list (an argument, not a proof):
+#  - the extent 0 (kdx = 0 or kdy = 0): the sprite has no pixel then, the chain does not run.
+#  - fp32_to_int with i_floor = 0 (truncation): s is never negative for FST (a + (b - a) x tx with a and b from 0
+#    to 16383 and tx from 0 to 1), thus the floor and the truncation are the same.
+#  - the rounding of the fp32 units: the list of fp32_add, fp32_mul and fp32_div has the mutations of the rounding.

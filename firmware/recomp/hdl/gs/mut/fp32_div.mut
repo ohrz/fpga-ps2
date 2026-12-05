@@ -1,0 +1,182 @@
+# Mutations of fp32_div.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K56 in KNOWLEDGE.md (divide, round to nearest even, x86 NaN rule, denormal values).
+# The run uses FP32_MUT_N vectors of D (made with the generator of make sim, see hdl-mutate.sh).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation sign_of_first_operand_only
+<<<<
+      sgn := i_a(31) xor i_b(31);
+====
+      sgn := i_a(31);
+>>>>
+
+mutation sign_from_wrong_level
+<<<<
+      r.sign := sg_d(29);
+====
+      r.sign := sg_d(28);
+>>>>
+
+mutation denormal_a_exponent_zero
+<<<<
+        s1_ea <= x"01";
+====
+        s1_ea <= x"00";
+>>>>
+
+mutation denormal_b_hidden_bit_set
+<<<<
+        s1_mb <= '0' & unsigned(i_b(22 downto 0));
+====
+        s1_mb <= '1' & unsigned(i_b(22 downto 0));
+>>>>
+
+mutation nan_a_not_quiet
+<<<<
+        spw := fp32_quiet(i_a);
+====
+        spw := i_a;
+>>>>
+
+mutation second_nan_first
+<<<<
+      if fp32_is_nan(i_a) then
+        spw := fp32_quiet(i_a);
+      elsif fp32_is_nan(i_b) then
+        spw := fp32_quiet(i_b);
+====
+      if fp32_is_nan(i_b) then
+        spw := fp32_quiet(i_b);
+      elsif fp32_is_nan(i_a) then
+        spw := fp32_quiet(i_a);
+>>>>
+
+mutation zero_by_zero_missing
+<<<<
+      elsif (fp32_is_inf(i_a) and fp32_is_inf(i_b)) or (fp32_is_zero(i_a) and fp32_is_zero(i_b)) then
+====
+      elsif (fp32_is_inf(i_a) and fp32_is_inf(i_b)) then
+>>>>
+
+mutation divide_by_zero_missing
+<<<<
+      elsif fp32_is_inf(i_a) or fp32_is_zero(i_b) then
+====
+      elsif fp32_is_inf(i_a) then
+>>>>
+
+mutation zero_result_positive
+<<<<
+        spw := sgn & (30 downto 0 => '0');
+====
+        spw := '0' & (30 downto 0 => '0');
+>>>>
+
+mutation divisor_normalised_with_dividend_count
+<<<<
+      d_den(0) <= shift_left(s2_mb, to_integer(s2_zb));
+====
+      d_den(0) <= shift_left(s2_mb, to_integer(s2_za));
+>>>>
+
+mutation exponent_bias_off_by_one
+<<<<
+                  - signed(resize(s2_eb, 12)) + signed(resize(s2_zb, 12)) + 127;
+====
+                  - signed(resize(s2_eb, 12)) + signed(resize(s2_zb, 12)) + 126;
+>>>>
+
+mutation divisor_zero_count_subtracted
+<<<<
+                  - signed(resize(s2_eb, 12)) + signed(resize(s2_zb, 12)) + 127;
+====
+                  - signed(resize(s2_eb, 12)) - signed(resize(s2_zb, 12)) + 127;
+>>>>
+
+mutation compare_strict
+<<<<
+        if t >= dd then
+====
+        if t > dd then
+>>>>
+
+mutation remainder_shift_in_one
+<<<<
+          d_rem(i) <= rm(23 downto 0) & '0';
+====
+          d_rem(i) <= rm(23 downto 0) & '1';
+>>>>
+
+mutation exact_flag_lost
+<<<<
+          d_nz <= or rm;
+====
+          d_nz <= '0';
+>>>>
+
+mutation exact_flag_not_in_sticky
+<<<<
+        r.v  := q(25 downto 1) & (q(0) or d_nz);
+====
+        r.v  := q(25 downto 1) & q(0);
+>>>>
+
+mutation small_quotient_exponent_not_reduced
+<<<<
+        r.ex := ex_d(29) - 1;
+====
+        r.ex := ex_d(29);
+>>>>
+
+mutation special_result_one_clock_early
+<<<<
+      if sp_f(32) = '1' then
+        s33 <= sp_w(32);
+====
+      if sp_f(31) = '1' then
+        s33 <= sp_w(31);
+>>>>
+
+mutation valid_one_clock_early
+<<<<
+  o_valid <= vd(33);
+====
+  o_valid <= vd(32);
+>>>>
+
+mutation denormal_b_exponent_zero
+<<<<
+        s1_eb <= x"01";
+====
+        s1_eb <= x"00";
+>>>>
+
+mutation denormal_a_hidden_bit_set
+<<<<
+        s1_ma <= '0' & unsigned(i_a(22 downto 0));
+====
+        s1_ma <= '1' & unsigned(i_a(22 downto 0));
+>>>>
+
+mutation nan_b_not_quiet
+<<<<
+        spw := fp32_quiet(i_b);
+====
+        spw := i_b;
+>>>>
+
+mutation inf_by_inf_missing
+<<<<
+      elsif (fp32_is_inf(i_a) and fp32_is_inf(i_b)) or (fp32_is_zero(i_a) and fp32_is_zero(i_b)) then
+====
+      elsif (fp32_is_zero(i_a) and fp32_is_zero(i_b)) then
+>>>>
+
+mutation inf_result_positive
+<<<<
+        spw := sgn & "11111111" & (22 downto 0 => '0');
+====
+        spw := '0' & "11111111" & (22 downto 0 => '0');
+>>>>
+
+# Survivors, not in the list: none in the first run (50000 vectors of the operation, all mutations killed).

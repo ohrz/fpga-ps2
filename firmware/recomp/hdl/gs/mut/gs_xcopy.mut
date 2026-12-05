@@ -1,0 +1,181 @@
+# Mutations of gs_xcopy.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules of K49 in KNOWLEDGE.md.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation x_flip_ignored
+<<<<
+          if dir(0) = '1' then
+            sx := wlim - 1 - ex;
+====
+          if false then
+            sx := wlim - 1 - ex;
+>>>>
+
+mutation y_flip_ignored_in_write
+<<<<
+            if dir(1) = '1' then
+              rowbase := eidx - resize(rrw, DWIDTH);
+====
+            if false then
+              rowbase := eidx - resize(rrw, DWIDTH);
+>>>>
+
+mutation y_flip_ignored_in_read
+<<<<
+          if dir(1) = '1' then
+            symin := rrh - y0 - nchunk;
+====
+          if false then
+            symin := rrh - y0 - nchunk;
+>>>>
+
+mutation y_flip_row_step_wrong
+<<<<
+            if dir(1) = '1' then
+              rowbase := rowbase - resize(rrw, DWIDTH);
+            else
+              rowbase := rowbase + resize(rrw, DWIDTH);
+            end if;
+====
+            if dir(1) = '1' then
+              rowbase := rowbase + resize(rrw, DWIDTH);
+            else
+              rowbase := rowbase - resize(rrw, DWIDTH);
+            end if;
+>>>>
+
+mutation copy_rrw_zero_copies
+<<<<
+              if unsigned(i_trxreg(11 downto 0)) = 0 or unsigned(i_trxreg(43 downto 32)) = 0 then
+                done_v := '1';                   -- no pixel
+====
+              if unsigned(i_trxreg(43 downto 32)) = 0 then
+                done_v := '1';                   -- no pixel
+>>>>
+
+mutation readback_rrw_zero_width_0
+<<<<
+              if unsigned(i_trxreg(11 downto 0)) = 0 then
+                wlim := to_unsigned(1, 12);
+              else
+                wlim := unsigned(i_trxreg(11 downto 0));
+              end if;
+====
+              wlim := unsigned(i_trxreg(11 downto 0)) + 1;
+>>>>
+
+mutation readback_rrh_zero_height_2
+<<<<
+              if unsigned(i_trxreg(43 downto 32)) = 0 then
+                hlim := to_unsigned(1, 12);
+====
+              if unsigned(i_trxreg(43 downto 32)) = 0 then
+                hlim := to_unsigned(2, 12);
+>>>>
+
+mutation destination_uses_source_format
+<<<<
+          a_psm  <= dpsm;
+====
+          a_psm  <= spsm;
+>>>>
+
+mutation destination_y_without_chunk_offset
+<<<<
+          a_y    <= std_logic_vector(resize(dsay + resize(y0 + ey, 11), 11));
+====
+          a_y    <= std_logic_vector(resize(dsay + resize(ey, 11), 11));
+>>>>
+
+mutation destination_base_from_source
+<<<<
+          a_bp   <= dbp;
+====
+          a_bp   <= sbp;
+>>>>
+
+mutation source_width_from_destination
+<<<<
+          a_bw   <= sbw;
+====
+          a_bw   <= dbw;
+>>>>
+
+mutation write_24bit_mask_full
+<<<<
+            if s.is24 = '1' then
+              m := "00111111";
+====
+            if false then
+              m := "00111111";
+>>>>
+
+mutation read_24bit_keeps_byte_3
+<<<<
+              s.val := x"00" & d(23 downto 0);
+====
+              s.val := d;
+>>>>
+
+mutation read_16bit_halves_swapped
+<<<<
+            if s.lane(1) = '1' then
+              s.val := x"0000" & d(31 downto 16);
+            else
+              s.val := x"0000" & d(15 downto 0);
+            end if;
+====
+            if s.lane(1) = '1' then
+              s.val := x"0000" & d(15 downto 0);
+            else
+              s.val := x"0000" & d(31 downto 16);
+            end if;
+>>>>
+
+mutation read_4bit_nibble_swapped
+<<<<
+            if s.nib = '1' then
+              s.val := x"0000000" & byte(7 downto 4);
+            else
+              s.val := x"0000000" & byte(3 downto 0);
+            end if;
+====
+            if s.nib = '1' then
+              s.val := x"0000000" & byte(3 downto 0);
+            else
+              s.val := x"0000000" & byte(7 downto 4);
+            end if;
+>>>>
+
+mutation write_8bit_mask_one_nibble
+<<<<
+            m(2 * lane_i + 1) := '1';
+            m(2 * lane_i)     := '1';
+====
+            m(2 * lane_i) := '1';
+>>>>
+
+mutation write_4bit_nibble_swapped
+<<<<
+            if s.nib = '1' then
+              m(2 * lane_i + 1) := '1';
+            else
+              m(2 * lane_i) := '1';
+            end if;
+====
+            if s.nib = '1' then
+              m(2 * lane_i) := '1';
+            else
+              m(2 * lane_i + 1) := '1';
+            end if;
+>>>>
+
+mutation readback_packs_with_gaps
+<<<<
+            cnt := cnt + rbits;
+====
+            cnt := cnt + 32;
+>>>>
+
+# Not in the list because it does not end: readback_last_quadword_not_marked (o_q_last is '0' for a last quadword
+# that is full). The testbench waits for o_busy = '0' and the run ends only at MUT_TIMEOUT (KILLED by timeout).

@@ -1,0 +1,427 @@
+diff --git a/drivers/media/platform/xilinx/Kconfig b/drivers/media/platform/xilinx/Kconfig
+index 660a41d53..def0749e6 100644
+--- a/drivers/media/platform/xilinx/Kconfig
++++ b/drivers/media/platform/xilinx/Kconfig
+@@ -186,6 +186,16 @@ config VIDEO_XILINX_AXI4S_BROADCASTER
+ 	  into multiple output AXI4-Stream.
+ 	  Say M to modularize. Say N if unsure.
+ 
++config VIDEO_XILINX_DVI_RX
++	tristate "HDMI/DVI input with a PL TMDS decoder and a VTC detector"
++	depends on VIDEO_XILINX
++	select V4L2_FWNODE
++	help
++	  Source subdevice of a Xilinx video pipeline for an HDMI/DVI input
++	  without a receiver chip (TMDS decoded in the PL, e.g. Digilent
++	  dvi2rgb): DV timings from a Video Timing Controller in detection
++	  mode (compatible "konstantin,dvi-rx-vtc").
++
+ config VIDEO_XILINX_AXI4S_SUBSETCONV
+ 	tristate "Xilinx AXI4-Stream Subset Converter"
+ 	depends on VIDEO_XILINX
+diff --git a/drivers/media/platform/xilinx/Makefile b/drivers/media/platform/xilinx/Makefile
+index d5f90d863..000efbe61 100644
+--- a/drivers/media/platform/xilinx/Makefile
++++ b/drivers/media/platform/xilinx/Makefile
+@@ -7,6 +7,7 @@ xilinx-video-objs += xilinx-dma.o xilinx-vip.o xilinx-vipp.o
+ obj-$(CONFIG_VIDEO_XILINX) += xilinx-video.o
+ obj-$(CONFIG_VIDEO_XILINX_AXI4S_BROADCASTER) += xilinx-axis-broadcaster.o
+ obj-$(CONFIG_VIDEO_XILINX_AXI4S_SUBSETCONV) += xilinx-axis-subsetconv.o
++obj-$(CONFIG_VIDEO_XILINX_DVI_RX) += xilinx-dvi-rx.o
+ obj-$(CONFIG_VIDEO_XILINX_AXI4S_SWITCH) += xilinx-axis-switch.o
+ obj-$(CONFIG_VIDEO_XILINX_CSI2RXSS) += xilinx-csi2rxss.o
+ obj-$(CONFIG_VIDEO_XILINX_DEMOSAIC) += xilinx-demosaic.o
+diff --git a/drivers/media/platform/xilinx/xilinx-dvi-rx.c b/drivers/media/platform/xilinx/xilinx-dvi-rx.c
+new file mode 100644
+index 000000000..a41765a82
+--- /dev/null
++++ b/drivers/media/platform/xilinx/xilinx-dvi-rx.c
+@@ -0,0 +1,388 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * HDMI/DVI input without a receiver chip: the TMDS decoder is in the PL (e.g. Digilent
++ * dvi2rgb, EDID ROM on the DDC lines), a Video Timing Controller in detection mode
++ * measures the input timing.  This V4L2 subdevice is the source of a Xilinx video
++ * pipeline ("xlnx,video"), like an HDMI receiver chip: DV timings from the VTC detector,
++ * the pixel clock from the CEA-861/DMT timing with the same geometry (the VTC does not
++ * measure it), one source pad with RBG888_1X24 (Xilinx AXI4-Stream video RGB order).
++ *
++ *	hdmi_rx: hdmi-rx@43c20000 {
++ *		compatible = "konstantin,dvi-rx-vtc";
++ *		reg = <0x43c20000 0x10000>;		// VTC, detector enabled
++ *		clocks = <&clkc 15>;			// s_axi_aclk
++ *		hpd-gpios = <&gpio 0 GPIO_ACTIVE_HIGH>;	// optional, HPD towards the source
++ *		locked-gpios = <&gpio 2 GPIO_ACTIVE_HIGH>;	// optional, TMDS decoder locked
++ *		konstantin,pixel-clock-range-khz = <120000 165000>;	// optional
++ *		port@0 { reg = <0>; ep: endpoint { remote-endpoint = <&video_in>; }; };
++ *	};
++ *
++ * The HPD line is pulsed at probe so that a connected source reads the EDID again.
++ * The detector is enabled again whenever the input status is read (a core reset clears the
++ * control register).  With "locked-gpios" the VTC is only read while the decoder has locked:
++ * a VTC on the recovered pixel clock does not answer while that clock is stopped (source
++ * unplugged).
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/v4l2-dv-timings.h>
++#include <media/media-entity.h>
++#include <media/v4l2-dv-timings.h>
++#include <media/v4l2-subdev.h>
++
++#define XDVI_VTC_CONTROL		0x0000
++#define XDVI_VTC_CONTROL_SW_ENABLE	BIT(0)
++#define XDVI_VTC_CONTROL_REG_UPDATE	BIT(1)
++#define XDVI_VTC_CONTROL_DET_ENABLE	BIT(3)
++#define XDVI_VTC_STATUS			0x0004
++#define XDVI_VTC_STATUS_LOCK		BIT(8)
++/* detector registers */
++#define XDVI_DET_ACTIVE_SIZE		0x0020	/* 28:16 lines, 12:0 pixels */
++#define XDVI_DET_TIMING_STATUS		0x0024
++#define XDVI_DET_TIMING_LOCKED		BIT(0)
++#define XDVI_DET_POLARITY		0x002c
++#define XDVI_DET_POL_HSYNC		BIT(3)
++#define XDVI_DET_POL_VSYNC		BIT(2)
++#define XDVI_DET_HSIZE			0x0030	/* pixels per line */
++#define XDVI_DET_VSIZE			0x0034	/* lines per frame (field 0) */
++#define XDVI_DET_HSYNC			0x0038	/* 28:16 end, 12:0 start (pixels) */
++#define XDVI_DET_F0_VSYNC_V		0x0040	/* 28:16 end, 12:0 start (lines) */
++#define XDVI_MASK13			0x1fff
++
++#define XDVI_DEFAULT_MIN_KHZ		25000
++#define XDVI_DEFAULT_MAX_KHZ		165000
++
++struct xdvi_rx {
++	struct device *dev;
++	void __iomem *base;
++	struct v4l2_subdev subdev;
++	struct media_pad pad;
++	struct mutex lock;		/* timings and format */
++	struct v4l2_dv_timings timings;
++	struct v4l2_mbus_framefmt format;
++	struct v4l2_dv_timings_cap cap;
++	struct gpio_desc *locked;	/* optional: decoder locked */
++};
++
++static inline struct xdvi_rx *to_xdvi(struct v4l2_subdev *sd)
++{
++	return container_of(sd, struct xdvi_rx, subdev);
++}
++
++static u32 xdvi_read(struct xdvi_rx *x, u32 reg)
++{
++	return ioread32(x->base + reg);
++}
++
++#define XDVI_VTC_CONTROL_DETECT	(XDVI_VTC_CONTROL_SW_ENABLE | XDVI_VTC_CONTROL_REG_UPDATE | \
++				 XDVI_VTC_CONTROL_DET_ENABLE)
++
++static void xdvi_enable(struct xdvi_rx *x)
++{
++	if ((xdvi_read(x, XDVI_VTC_CONTROL) & XDVI_VTC_CONTROL_DETECT) != XDVI_VTC_CONTROL_DETECT)
++		iowrite32(XDVI_VTC_CONTROL_DETECT, x->base + XDVI_VTC_CONTROL);
++}
++
++static bool xdvi_locked(struct xdvi_rx *x)
++{
++	if (x->locked && gpiod_get_value_cansleep(x->locked) <= 0)
++		return false;
++	xdvi_enable(x);
++	return (xdvi_read(x, XDVI_VTC_STATUS) & XDVI_VTC_STATUS_LOCK) &&
++	       (xdvi_read(x, XDVI_DET_TIMING_STATUS) & XDVI_DET_TIMING_LOCKED);
++}
++
++static bool xdvi_cap_ok(const struct v4l2_dv_timings *t, void *arg)
++{
++	return true;
++}
++
++/*
++ * Timing of the input from the VTC detector, completed with the pixel clock of the
++ * CEA-861/DMT timing of the same geometry.
++ */
++static int xdvi_detect(struct xdvi_rx *x, struct v4l2_dv_timings *timings)
++{
++	u32 hact, vact, htot, vtot, hss, hse, vss, vse, pol;
++	struct v4l2_bt_timings *bt = &timings->bt;
++	unsigned int i;
++
++	if (!xdvi_locked(x))
++		return -ENOLINK;
++
++	hact = xdvi_read(x, XDVI_DET_ACTIVE_SIZE) & XDVI_MASK13;
++	vact = (xdvi_read(x, XDVI_DET_ACTIVE_SIZE) >> 16) & XDVI_MASK13;
++	htot = xdvi_read(x, XDVI_DET_HSIZE) & XDVI_MASK13;
++	vtot = xdvi_read(x, XDVI_DET_VSIZE) & XDVI_MASK13;
++	hss = xdvi_read(x, XDVI_DET_HSYNC) & XDVI_MASK13;
++	hse = (xdvi_read(x, XDVI_DET_HSYNC) >> 16) & XDVI_MASK13;
++	vss = xdvi_read(x, XDVI_DET_F0_VSYNC_V) & XDVI_MASK13;
++	vse = (xdvi_read(x, XDVI_DET_F0_VSYNC_V) >> 16) & XDVI_MASK13;
++	pol = xdvi_read(x, XDVI_DET_POLARITY);
++
++	if (!hact || !vact || htot <= hact || vtot <= vact)
++		return -ENOLCK;
++
++	for (i = 0; v4l2_dv_timings_presets[i].bt.width; i++) {
++		const struct v4l2_bt_timings *p = &v4l2_dv_timings_presets[i].bt;
++
++		if (p->interlaced || p->width != hact || p->height != vact ||
++		    V4L2_DV_BT_FRAME_WIDTH(p) != htot || V4L2_DV_BT_FRAME_HEIGHT(p) != vtot)
++			continue;
++		if (!v4l2_valid_dv_timings(&v4l2_dv_timings_presets[i], &x->cap,
++					   xdvi_cap_ok, NULL))
++			continue;
++		*timings = v4l2_dv_timings_presets[i];
++		dev_dbg(x->dev, "%ux%u (total %ux%u, hsync %u-%u, vsync %u-%u, pol %#x): %llu Hz\n",
++			hact, vact, htot, vtot, hss, hse, vss, vse, pol, bt->pixelclock);
++		return 0;
++	}
++
++	dev_dbg(x->dev, "%ux%u (total %ux%u): no CEA-861/DMT timing in range\n",
++		hact, vact, htot, vtot);
++	return -ERANGE;
++}
++
++static void xdvi_set_format_size(struct xdvi_rx *x)
++{
++	x->format.width = x->timings.bt.width;
++	x->format.height = x->timings.bt.height;
++}
++
++static int xdvi_g_input_status(struct v4l2_subdev *sd, u32 *status)
++{
++	*status = xdvi_locked(to_xdvi(sd)) ? 0 : V4L2_IN_ST_NO_SIGNAL;
++	return 0;
++}
++
++static int xdvi_query_dv_timings(struct v4l2_subdev *sd, unsigned int pad,
++				 struct v4l2_dv_timings *timings)
++{
++	return xdvi_detect(to_xdvi(sd), timings);
++}
++
++static int xdvi_s_dv_timings(struct v4l2_subdev *sd, unsigned int pad,
++			     struct v4l2_dv_timings *timings)
++{
++	struct xdvi_rx *x = to_xdvi(sd);
++
++	if (!v4l2_valid_dv_timings(timings, &x->cap, NULL, NULL))
++		return -ERANGE;
++
++	mutex_lock(&x->lock);
++	x->timings = *timings;
++	xdvi_set_format_size(x);
++	mutex_unlock(&x->lock);
++	return 0;
++}
++
++static int xdvi_g_dv_timings(struct v4l2_subdev *sd, unsigned int pad,
++			     struct v4l2_dv_timings *timings)
++{
++	struct xdvi_rx *x = to_xdvi(sd);
++
++	mutex_lock(&x->lock);
++	*timings = x->timings;
++	mutex_unlock(&x->lock);
++	return 0;
++}
++
++static int xdvi_enum_dv_timings(struct v4l2_subdev *sd, struct v4l2_enum_dv_timings *timings)
++{
++	struct xdvi_rx *x = to_xdvi(sd);
++
++	if (timings->pad)
++		return -EINVAL;
++	return v4l2_enum_dv_timings_cap(timings, &x->cap, NULL, NULL);
++}
++
++static int xdvi_dv_timings_cap(struct v4l2_subdev *sd, struct v4l2_dv_timings_cap *cap)
++{
++	struct xdvi_rx *x = to_xdvi(sd);
++
++	if (cap->pad)
++		return -EINVAL;
++	*cap = x->cap;
++	return 0;
++}
++
++static int xdvi_s_stream(struct v4l2_subdev *sd, int enable)
++{
++	return 0;
++}
++
++static int xdvi_enum_mbus_code(struct v4l2_subdev *sd, struct v4l2_subdev_state *state,
++			       struct v4l2_subdev_mbus_code_enum *code)
++{
++	if (code->pad || code->index)
++		return -EINVAL;
++	code->code = MEDIA_BUS_FMT_RBG888_1X24;
++	return 0;
++}
++
++static int xdvi_get_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *state,
++			struct v4l2_subdev_format *fmt)
++{
++	struct xdvi_rx *x = to_xdvi(sd);
++
++	if (fmt->pad)
++		return -EINVAL;
++	mutex_lock(&x->lock);
++	fmt->format = x->format;
++	mutex_unlock(&x->lock);
++	return 0;
++}
++
++/* the format follows the DV timings: set_fmt only reports it */
++static int xdvi_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *state,
++			struct v4l2_subdev_format *fmt)
++{
++	return xdvi_get_fmt(sd, state, fmt);
++}
++
++static const struct v4l2_subdev_video_ops xdvi_video_ops = {
++	.g_input_status = xdvi_g_input_status,
++	.s_stream = xdvi_s_stream,
++};
++
++static const struct v4l2_subdev_pad_ops xdvi_pad_ops = {
++	.enum_mbus_code = xdvi_enum_mbus_code,
++	.get_fmt = xdvi_get_fmt,
++	.set_fmt = xdvi_set_fmt,
++	.s_dv_timings = xdvi_s_dv_timings,
++	.g_dv_timings = xdvi_g_dv_timings,
++	.query_dv_timings = xdvi_query_dv_timings,
++	.enum_dv_timings = xdvi_enum_dv_timings,
++	.dv_timings_cap = xdvi_dv_timings_cap,
++};
++
++static const struct v4l2_subdev_ops xdvi_ops = {
++	.video = &xdvi_video_ops,
++	.pad = &xdvi_pad_ops,
++};
++
++static const struct media_entity_operations xdvi_media_ops = {
++	.link_validate = v4l2_subdev_link_validate,
++};
++
++static int xdvi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct v4l2_bt_timings_cap *btcap;
++	struct gpio_desc *hpd;
++	u32 range[2] = { XDVI_DEFAULT_MIN_KHZ, XDVI_DEFAULT_MAX_KHZ };
++	struct xdvi_rx *x;
++	struct clk *clk;
++	int ret;
++
++	x = devm_kzalloc(dev, sizeof(*x), GFP_KERNEL);
++	if (!x)
++		return -ENOMEM;
++	x->dev = dev;
++
++	x->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(x->base))
++		return PTR_ERR(x->base);
++
++	clk = devm_clk_get_optional_enabled(dev, NULL);
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk), "no AXI clock\n");
++
++	of_property_read_u32_array(dev->of_node, "konstantin,pixel-clock-range-khz", range, 2);
++	x->cap.type = V4L2_DV_BT_656_1120;
++	btcap = &x->cap.bt;
++	btcap->min_width = 640;
++	btcap->max_width = 4096;
++	btcap->min_height = 350;
++	btcap->max_height = 4096;
++	btcap->min_pixelclock = (u64)range[0] * 1000;
++	btcap->max_pixelclock = (u64)range[1] * 1000;
++	btcap->standards = V4L2_DV_BT_STD_CEA861 | V4L2_DV_BT_STD_DMT;
++	btcap->capabilities = V4L2_DV_BT_CAP_PROGRESSIVE;
++
++	x->locked = devm_gpiod_get_optional(dev, "locked", GPIOD_IN);
++	if (IS_ERR(x->locked))
++		return dev_err_probe(dev, PTR_ERR(x->locked), "no locked GPIO\n");
++	if (!x->locked || gpiod_get_value_cansleep(x->locked) > 0)
++		xdvi_enable(x);
++
++	/* HPD low for 200 ms, then high: a connected source reads the EDID again */
++	hpd = devm_gpiod_get_optional(dev, "hpd", GPIOD_OUT_LOW);
++	if (IS_ERR(hpd))
++		return dev_err_probe(dev, PTR_ERR(hpd), "no HPD GPIO\n");
++	if (hpd) {
++		msleep(200);
++		gpiod_set_value_cansleep(hpd, 1);
++	}
++
++	mutex_init(&x->lock);
++	x->timings = (struct v4l2_dv_timings)V4L2_DV_BT_CEA_1920X1080P60;
++	x->format.code = MEDIA_BUS_FMT_RBG888_1X24;
++	x->format.field = V4L2_FIELD_NONE;
++	x->format.colorspace = V4L2_COLORSPACE_SRGB;
++	xdvi_set_format_size(x);
++
++	v4l2_subdev_init(&x->subdev, &xdvi_ops);
++	x->subdev.dev = dev;
++	x->subdev.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
++	strscpy(x->subdev.name, dev_name(dev), sizeof(x->subdev.name));
++	x->subdev.entity.function = MEDIA_ENT_F_DV_DECODER;
++	x->subdev.entity.ops = &xdvi_media_ops;
++	v4l2_set_subdevdata(&x->subdev, x);
++
++	x->pad.flags = MEDIA_PAD_FL_SOURCE;
++	ret = media_entity_pads_init(&x->subdev.entity, 1, &x->pad);
++	if (ret)
++		goto err_mutex;
++
++	platform_set_drvdata(pdev, x);
++	ret = v4l2_async_register_subdev(&x->subdev);
++	if (ret) {
++		dev_err(dev, "failed to register the subdevice: %d\n", ret);
++		goto err_entity;
++	}
++
++	dev_info(dev, "DVI/HDMI input, VTC detector, pixel clock %u-%u kHz\n", range[0], range[1]);
++	return 0;
++
++err_entity:
++	media_entity_cleanup(&x->subdev.entity);
++err_mutex:
++	mutex_destroy(&x->lock);
++	return ret;
++}
++
++static void xdvi_remove(struct platform_device *pdev)
++{
++	struct xdvi_rx *x = platform_get_drvdata(pdev);
++
++	v4l2_async_unregister_subdev(&x->subdev);
++	media_entity_cleanup(&x->subdev.entity);
++	mutex_destroy(&x->lock);
++}
++
++static const struct of_device_id xdvi_of_match[] = {
++	{ .compatible = "konstantin,dvi-rx-vtc" },
++	{ /* end of table */ }
++};
++MODULE_DEVICE_TABLE(of, xdvi_of_match);
++
++static struct platform_driver xdvi_driver = {
++	.driver = {
++		.name = "xilinx-dvi-rx",
++		.of_match_table = xdvi_of_match,
++	},
++	.probe = xdvi_probe,
++	.remove = xdvi_remove,
++};
++module_platform_driver(xdvi_driver);
++
++MODULE_AUTHOR("Konstantin Schmidt");
++MODULE_DESCRIPTION("HDMI/DVI input with a PL TMDS decoder and a VTC detector");
++MODULE_LICENSE("GPL");

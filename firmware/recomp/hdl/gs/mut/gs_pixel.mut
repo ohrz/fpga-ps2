@@ -1,0 +1,126 @@
+# Mutations of gs_pixel.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the connection rules of K44 in KNOWLEDGE.md.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation alpha_into_blend_is_old_alpha
+<<<<
+      i_a          => d(1).a,
+====
+      i_a          => d(1).dst(31 downto 24),
+>>>>
+
+mutation keep_alpha_always_off
+<<<<
+      i_keep_alpha => pt_keep,
+====
+      i_keep_alpha => '0',
+>>>>
+
+mutation keep_alpha_16bit_halves_swapped
+<<<<
+      if d(1).fbhi = '1' then
+        pt_keep <= pt_mask(31);
+      else
+        pt_keep <= pt_mask(15);
+      end if;
+====
+      if d(1).fbhi = '1' then
+        pt_keep <= pt_mask(15);
+      else
+        pt_keep <= pt_mask(31);
+      end if;
+>>>>
+
+mutation keep_alpha_ct32_one_bit
+<<<<
+      pt_keep <= pt_mask(31) and pt_mask(30) and pt_mask(29) and pt_mask(28)
+                 and pt_mask(27) and pt_mask(26) and pt_mask(25) and pt_mask(24);
+====
+      pt_keep <= pt_mask(31);
+>>>>
+
+mutation blend_color_from_input
+<<<<
+      i_r          => pt_color(7 downto 0),
+====
+      i_r          => i_rgba(7 downto 0),
+>>>>
+
+mutation failed_z_does_not_block_frame
+<<<<
+  o_fb_we   <= bl_valid and fbwe_p(5) and pass_p(3);
+====
+  o_fb_we   <= bl_valid and fbwe_p(5);
+>>>>
+
+mutation z_allow_ignored
+<<<<
+      i_z_allow => pt_z_allow,
+====
+      i_z_allow => '1',
+>>>>
+
+mutation z_write_enable_delay_short
+<<<<
+  o_z_we    <= zwe_p(3);
+====
+  o_z_we    <= zwe_p(2);
+>>>>
+
+mutation frame_dst_16bit_halves_swapped
+<<<<
+          c.dst := x"0000" & i_old_fb(31 downto 16);
+        else
+          c.dst := x"0000" & i_old_fb(15 downto 0);
+====
+          c.dst := x"0000" & i_old_fb(15 downto 0);
+        else
+          c.dst := x"0000" & i_old_fb(31 downto 16);
+>>>>
+
+mutation zbuf_psm_prefix
+<<<<
+      c.zpsm  := "11" & i_zpsm;
+====
+      c.zpsm  := "10" & i_zpsm;
+>>>>
+
+mutation fb_16bit_byte_enable_swapped
+<<<<
+      if fbhi_p(5) = '1' then
+        o_fb_be <= "1100";
+      else
+        o_fb_be <= "0011";
+      end if;
+====
+      if fbhi_p(5) = '1' then
+        o_fb_be <= "0011";
+      else
+        o_fb_be <= "1100";
+      end if;
+>>>>
+
+mutation old_z_ignored
+<<<<
+      c.old_z := i_old_z;
+====
+      c.old_z := i_z;
+>>>>
+
+mutation pabe_ignored
+<<<<
+      c.pabe  := i_pabe;
+====
+      c.pabe  := '0';
+>>>>
+
+mutation colclamp_ignored
+<<<<
+      c.clamp := i_colclamp;
+====
+      c.clamp := '1';
+>>>>
+
+# Equivalent, not in the list: ct24_keeps_alpha (i_keep_alpha is '1' in place of '0' for PSMCT24).
+# PSMCT24 has no alpha bits in the frame word, thus the mask of gs_blend ignores bits 31..24 for this format.
+# This is an argument, not a proof.

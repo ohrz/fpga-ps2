@@ -1,0 +1,25 @@
+# clones of firmware/recomp/checkouts.txt and firmware/common/checkouts.txt (make checkouts)
+_Checkouts/
+# all build output
+firmware/build/
+tmp/
+# lab addresses of your lab (firmware/common/lab.mk)
+lab.local.mk
+# PS2 game images and BIOS files (not distributable)
+roms/
+
+# Vivado / Vitis tool output
+.Xil/
+.crashReporter/
+*.jou
+*.log
+*.str
+vivado_pid*.zip
+# debug files that Vivado writes into the directory of the run
+clockInfo.txt
+tight_setup_hold_pins.txt
+/cong/
+
+# editor backups, python
+*~
+__pycache__/

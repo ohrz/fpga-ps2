@@ -1,0 +1,238 @@
+# Mutations of gs_pcache.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the GS memory on chip (page cache, write history, replay queue, write-back and fill engine, flush).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+# ---- write history: a read takes the newest write of the same word that is not in the store yet
+
+mutation history_no_patch
+<<<<
+        if h(k).v = '1' and h(k).addr = p(RD_PIPE).req.addr then
+====
+        if false then
+>>>>
+
+mutation history_one_entry_short
+<<<<
+  constant HD    : natural := RD_PIPE + 2;                        -- entries of the write history
+====
+  constant HD    : natural := RD_PIPE + 1;                        -- entries of the write history
+>>>>
+
+mutation history_oldest_wins
+<<<<
+      for k in HD - 1 downto 0 loop
+====
+      for k in 0 to HD - 1 loop
+>>>>
+
+# ---- merge of a write
+
+mutation merge_ignores_nibble_mask
+<<<<
+      if be(n / 2) = '1' and nm(n) = '1' then
+====
+      if be(n / 2) = '1' then
+>>>>
+
+mutation write_lane_swapped
+<<<<
+      if h(0).addr(0) = '0' then
+        s_we(2 * bk) <= h(0).v;
+====
+      if h(0).addr(0) = '1' then
+        s_we(2 * bk) <= h(0).v;
+>>>>
+
+mutation read_lane_swapped
+<<<<
+      if p(RD_PIPE).req.addr(0) = '0' then
+        base := raw(31 downto 0);
+====
+      if p(RD_PIPE).req.addr(0) = '1' then
+        base := raw(31 downto 0);
+>>>>
+
+# ---- frame table: dirty bit, reference bit, page table
+
+mutation write_hit_not_dirty
+<<<<
+          if a_req.we = '1' then
+            dirty(a_frame) <= '1';
+====
+          if false then
+            dirty(a_frame) <= '1';
+>>>>
+
+mutation victim_page_stays_valid
+<<<<
+            pt_valid(to_integer(ft_page(hand))) <= '0';
+====
+            pt_valid(to_integer(ft_page(hand))) <= pt_valid(to_integer(ft_page(hand)));
+>>>>
+
+mutation clock_hand_does_not_clear
+<<<<
+            refb(hand) <= '0';
+====
+            refb(hand) <= '1';
+>>>>
+
+mutation dirty_victim_not_written
+<<<<
+            fl_wb   <= dirty(hand);
+            if dirty(hand) = '1' then
+====
+            fl_wb   <= '0';
+            if false then
+>>>>
+
+mutation map_keeps_dirty_bit
+<<<<
+          dirty(v_frame) <= '0';
+          refb(v_frame)  <= '1';
+====
+          refb(v_frame)  <= '1';
+>>>>
+
+# ---- write-back and fill engine
+
+mutation fill_does_not_wait_for_writeback
+<<<<
+  rready        <= '1' when fl_act = '1' and fl_rn < 512 and (fl_wb = '0' or wb_rd > fl_rn) else '0';
+====
+  rready        <= '1' when fl_act = '1' and fl_rn < 512 else '0';
+>>>>
+
+mutation fifo_space_not_checked
+<<<<
+  wb_rd_go      <= '1' when wb_act = '1' and wb_rd < 512 and f_cnt + er_n < FIFO_D else '0';
+====
+  wb_rd_go      <= '1' when wb_act = '1' and wb_rd < 512 and f_cnt < FIFO_D else '0';
+>>>>
+
+mutation wlast_one_beat_early
+<<<<
+  o_axi_wlast   <= '1' when wb_wn mod 16 = 15 else '0';
+====
+  o_axi_wlast   <= '1' when wb_wn mod 16 = 14 else '0';
+>>>>
+
+mutation read_burst_offset_wrong
+<<<<
+                   shift_left(to_unsigned(fl_ar mod 32, 32), 8));
+====
+                   shift_left(to_unsigned(fl_ar mod 16, 32), 8));
+>>>>
+
+mutation write_burst_offset_wrong
+<<<<
+                   shift_left(to_unsigned(wb_aw mod 32, 32), 8));
+====
+                   shift_left(to_unsigned(wb_aw mod 16, 32), 8));
+>>>>
+
+mutation fill_beat_halves_swapped
+<<<<
+      s_wd(64 * e + 63 downto 64 * e) <= fw_d(63 downto 0);
+      s_wd(64 * (e + 1) + 63 downto 64 * (e + 1)) <= fw_d(127 downto 64);
+====
+      s_wd(64 * e + 63 downto 64 * e) <= fw_d(127 downto 64);
+      s_wd(64 * (e + 1) + 63 downto 64 * (e + 1)) <= fw_d(63 downto 0);
+>>>>
+
+mutation map_before_b_response
+<<<<
+          if fl_act = '0' and wb_act = '0' and b_pend = 0 and fw_v = '0' then
+====
+          if fl_act = '0' and fw_v = '0' then
+>>>>
+
+# ---- replay queue and o_ready
+
+mutation request_of_miss_edge_lost
+<<<<
+        if take_ext = '1' and qc < 2 then
+====
+        if false then
+>>>>
+
+mutation ready_during_flush_request
+<<<<
+      if st = S_RUN and state /= S_FWAITB and qc = 0 and fp = '0' and miss_now = '0' then
+====
+      if st = S_RUN and state /= S_FWAITB and qc = 0 and miss_now = '0' then
+>>>>
+
+mutation ready_in_clock_of_flush_done
+<<<<
+      if st = S_RUN and state /= S_FWAITB and qc = 0 and fp = '0' and miss_now = '0' then
+====
+      if st = S_RUN and qc = 0 and fp = '0' and miss_now = '0' then
+>>>>
+
+mutation access_counter_counts_replays
+<<<<
+      if take_ext = '1' then
+        c_acc <= c_acc + 1;
+====
+      if take_ext = '1' or take_rep = '1' then
+        c_acc <= c_acc + 1;
+>>>>
+
+# ---- flush
+
+mutation flush_pulse_during_flush_lost
+<<<<
+            fp := i_flush;                                   -- this flush starts, a new pulse gives one more
+====
+            fp := '0';                                       -- this flush starts, a new pulse gives one more
+>>>>
+
+mutation flush_skips_last_frame
+<<<<
+          if fi = NF then
+            st := S_FWAITB;
+====
+          if fi = NF - 1 then
+            st := S_FWAITB;
+>>>>
+
+mutation flush_done_before_b
+<<<<
+          if b_pend = 0 and f_cnt = 0 then
+            fdone_r <= '1';
+====
+          if f_cnt = 0 then
+            fdone_r <= '1';
+>>>>
+
+# ---- error flag
+
+mutation rresp_ignored
+<<<<
+        if i_axi_rresp /= "00" then
+          err_r <= '1';
+====
+        if false then
+          err_r <= '1';
+>>>>
+
+mutation clear_wins_over_error
+<<<<
+      if i_err_clr = '1' and not ((b_hs and i_axi_bresp /= "00") or
+====
+      if i_err_clr = '1' and not ((false) or
+>>>>
+
+# State 2026-11-08: the list has 27 mutations, all KILLED (nvc: 71 s with 8 jobs, 6 runs, baseline 63 s).
+# The first state of the testbench (28 mutations) let 6 survive:
+#  - map_keeps_dirty_bit: a frame with a new clean page kept the dirty bit of the old page. The data stays correct,
+#    only the next flush writes the clean page again. T10 checks that this flush writes nothing.
+#  - ready_during_flush_request, ready_in_clock_of_flush_done, flush_pulse_during_flush_lost: the monitor closed the
+#    flush window at the first done pulse, also when a second pulse was open. Now a pulse during a flush keeps the
+#    window open until the next done pulse. T5c gives a request in the clock of the flush pulse and holds the next
+#    request. T5b gives flush pulses in two clocks one after the other (the second pulse is in the start clock).
+#  - flush_done_before_b: the DDR model has the data before the write response. The monitor now checks that no AXI
+#    burst is open at o_flush_done.
+#  - idle_with_open_write_response: removed. It cannot change the behavior: b_pend is 0 in S_RUN, because S_MAP and
+#    S_FWAITB wait for all write responses.

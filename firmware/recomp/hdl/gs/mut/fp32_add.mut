@@ -1,0 +1,201 @@
+# Mutations of fp32_add.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K56 in KNOWLEDGE.md (add and sub, round to nearest even, x86 NaN rule, denormal values).
+# The run uses FP32_MUT_N vectors of A and S (made with the generator of make sim, see hdl-mutate.sh).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation sub_flag_ignored
+<<<<
+      b_eff := (i_b(31) xor i_sub) & i_b(30 downto 0);
+====
+      b_eff := i_b(31) & i_b(30 downto 0);
+>>>>
+
+mutation larger_operand_not_first
+<<<<
+      if unsigned(b_eff(30 downto 0)) > unsigned(i_a(30 downto 0)) then
+====
+      if unsigned(b_eff(30 downto 0)) < unsigned(i_a(30 downto 0)) then
+>>>>
+
+mutation nan_result_not_quiet
+<<<<
+        spw := fp32_quiet(i_a);
+====
+        spw := i_a;
+>>>>
+
+mutation second_nan_first
+<<<<
+      if fp32_is_nan(i_a) then
+        spw := fp32_quiet(i_a);
+      elsif fp32_is_nan(i_b) then
+        spw := fp32_quiet(i_b);
+====
+      if fp32_is_nan(i_b) then
+        spw := fp32_quiet(i_b);
+      elsif fp32_is_nan(i_a) then
+        spw := fp32_quiet(i_a);
+>>>>
+
+mutation inf_minus_inf_gives_inf
+<<<<
+          spw := FP32_NAN_DEFAULT;
+====
+          spw := i_a;
+>>>>
+
+mutation inf_signs_compared_before_sub
+<<<<
+        if i_a(31) = b_eff(31) then
+====
+        if i_a(31) = i_b(31) then
+>>>>
+
+mutation inf_in_b_without_sub_sign
+<<<<
+        spw := b_eff;
+====
+        spw := i_b;
+>>>>
+
+mutation denormal_exponent_zero
+<<<<
+      if s1_x(30 downto 23) = x"00" then
+        ex := x"01";
+====
+      if s1_x(30 downto 23) = x"00" then
+        ex := x"00";
+>>>>
+
+mutation denormal_hidden_bit_set
+<<<<
+        s2_my <= '0' & unsigned(s1_y(22 downto 0));
+====
+        s2_my <= '1' & unsigned(s1_y(22 downto 0));
+>>>>
+
+mutation effective_sign_not_xor
+<<<<
+      s2_es <= s1_x(31) xor s1_y(31);
+====
+      s2_es <= s1_x(31);
+>>>>
+
+mutation result_sign_of_smaller_operand
+<<<<
+      s2_sx <= s1_x(31);
+====
+      s2_sx <= s1_y(31);
+>>>>
+
+mutation shift_limit_too_low
+<<<<
+      if s2_d(7 downto 5) /= "000" then
+====
+      if s2_d(7 downto 6) /= "00" then
+>>>>
+
+mutation coarse_shift_by_four
+<<<<
+      s3_my <= fp32_shr_jam(s2_my & "000", dd(4 downto 3) & "000");
+====
+      s3_my <= fp32_shr_jam(s2_my & "000", '0' & dd(4 downto 3) & "00");
+>>>>
+
+mutation fine_shift_dropped
+<<<<
+      s4_my <= fp32_shr_jam(s3_my, "00" & s3_dl);
+====
+      s4_my <= s3_my;
+>>>>
+
+mutation add_for_subtract
+<<<<
+        s5_sum <= ('0' & s4_mx) - ('0' & s4_my);
+====
+        s5_sum <= ('0' & s4_mx) + ('0' & s4_my);
+>>>>
+
+mutation subtract_for_add
+<<<<
+        s5_sum <= ('0' & s4_mx) + ('0' & s4_my);
+====
+        s5_sum <= ('0' & s4_mx) - ('0' & s4_my);
+>>>>
+
+mutation exponent_without_carry_bit
+<<<<
+      e12 := signed(resize(s6_e, 12)) + 1 - signed(resize(s6_clz, 12));
+====
+      e12 := signed(resize(s6_e, 12)) - signed(resize(s6_clz, 12));
+>>>>
+
+mutation sticky_bit_without_lowest_bit
+<<<<
+      r.v    := shifted(27 downto 3) & (shifted(2) or shifted(1) or shifted(0));
+====
+      r.v    := shifted(27 downto 3) & (shifted(2) or shifted(1));
+>>>>
+
+mutation sticky_bit_only_lowest_bit
+<<<<
+      r.v    := shifted(27 downto 3) & (shifted(2) or shifted(1) or shifted(0));
+====
+      r.v    := shifted(27 downto 3) & shifted(0);
+>>>>
+
+mutation zero_sum_sign_of_operand
+<<<<
+        r.sign := s6_sx and not s6_es;
+====
+        r.sign := s6_sx;
+>>>>
+
+mutation zero_sum_negative
+<<<<
+        r.sign := s6_sx and not s6_es;
+====
+        r.sign := '1';
+>>>>
+
+mutation special_result_one_clock_early
+<<<<
+      if sp_f(9) = '1' then
+        s10 <= sp_w(9);
+====
+      if sp_f(8) = '1' then
+        s10 <= sp_w(8);
+>>>>
+
+mutation second_nan_not_quiet
+<<<<
+        spw := fp32_quiet(i_b);
+====
+        spw := i_b;
+>>>>
+
+mutation zero_sum_exponent_kept
+<<<<
+        r.ex   := (others => '0');
+        r.sign := s6_sx and not s6_es;
+====
+        r.sign := s6_sx and not s6_es;
+>>>>
+
+mutation valid_one_clock_early
+<<<<
+  o_valid <= vd(10);
+====
+  o_valid <= vd(9);
+>>>>
+
+# Survivors, not in the list. First run: 25 of 27 killed (50000 vectors of A and S).
+# With 20000 vectors, the mutations inf_minus_inf_gives_inf and inf_signs_compared_before_sub survived: the first
+# 20000 lines of the generator do not have all pairs of the 61 edge values. Use FP32_MUT_N = 50000 or more.
+#
+# Equivalent (argument):
+#  - equal_magnitude_swapped (">=" in place of ">" in the swap of the operands): at equal magnitude the swap changes
+#    only which operand is the first. If the signs differ, the result is an exact zero with the sign "+" in both
+#    versions. If the signs are equal, the sign is the same.
+#  - both_inf_same_sign_takes_b (b_eff in place of i_a for two infinities of the same sign): the two values have the
+#    same bits.

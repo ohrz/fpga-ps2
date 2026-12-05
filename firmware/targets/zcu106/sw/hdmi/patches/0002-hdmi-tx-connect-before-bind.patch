@@ -1,0 +1,41 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): xilinx-hdmi-tx, no EDID update from the hot-plug interrupt before
+the DRM connector exists.
+
+xlnx_drm_hdmi_probe enables the TX interrupt; the connector is created later, in the component bind of the
+DRM master. With a monitor connected, the connect interrupt can come in between: TxConnectCallback called
+drm_edid_connector_update on the uninitialised connector (NULL dereference at offset 0x3b8 in the IRQ
+thread; the probing thread then hung, ZCU106, HDMI RM loaded as an overlay,
+2026-10-11). The hot-plug notification after it was already guarded by connector.dev; the EDID read and
+update now are too, and only the cable state is recorded before the bind (its detect/get_modes read the
+EDID). The drm_edid copy is freed after the update (it leaked).
+
+Applied by build-hdmi-modules.sh after 0001.
+
+diff -ru a/hdmi/xilinx_drm_hdmi.c b/hdmi/xilinx_drm_hdmi.c
+--- a/hdmi/xilinx_drm_hdmi.c	2025-09-09 18:05:35.000000000 +0200
++++ b/hdmi/xilinx_drm_hdmi.c	2026-10-11 11:44:57.423136899 +0200
+@@ -637,11 +637,19 @@
+ 		int xst_hdmi20;
+ 		xhdmi->cable_connected = 1;
+ 		xhdmi->connector.status = connector_status_connected;
+-		drm_edid = drm_edid_read_custom(&xhdmi->connector, xlnx_drm_hdmi_get_edid_block, xhdmi);
+-		drm_edid_connector_update(&xhdmi->connector, drm_edid);
+-		if (!drm_edid) {
+-			xhdmi->have_edid = 1;
+-			kfree(edid);
++		/*
++		 * The interrupt is enabled in probe, the connector is created later in the component bind: a hot-plug
++		 * event in between found an uninitialised connector (NULL dereference in drm_edid_connector_update).
++		 * Before the bind only the cable state is recorded; the bind's detect/get_modes read the EDID.
++		 */
++		if (xhdmi->connector.dev) {
++			drm_edid = drm_edid_read_custom(&xhdmi->connector, xlnx_drm_hdmi_get_edid_block, xhdmi);
++			drm_edid_connector_update(&xhdmi->connector, drm_edid);
++			if (!drm_edid) {
++				xhdmi->have_edid = 1;
++				kfree(edid);
++			}
++			drm_edid_free(drm_edid);
+ 		}
+ 		/* Check HDMI sink version */
+ 		xst_hdmi20 = XV_HdmiTxSs_DetectHdmi20(HdmiTxSsPtr);

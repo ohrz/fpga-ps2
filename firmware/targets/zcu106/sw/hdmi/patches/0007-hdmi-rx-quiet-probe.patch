@@ -1,0 +1,29 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): xilinx-hdmi-rx, no warnings at probe for an optional EDID file and the entity type.
+
+The RX takes its EDID from xilinx/xilinx-hdmi-rx-edid.bin if present, otherwise the built-in Xilinx EDID (the
+usual case, it says so with "Using Xilinx built-in EDID."). request_firmware still warned "Direct firmware load
+... failed with error -2" at every boot; firmware_request_nowarn loads the same file without it. The media entity
+had no function, so media_device_register_entity warned "Entity type for entity a0010000.v_hdmi_rx_ss was not
+initialized!"; an HDMI receiver is MEDIA_ENT_F_DV_DECODER (as adv7604). Found 2026-11-07 on the ZCU106.
+
+--- a/hdmi/xilinx-hdmirx.c	2026-11-07 13:21:35.881489522 +0100
++++ b/hdmi/xilinx-hdmirx.c	2026-11-07 13:21:35.888808925 +0100
+@@ -2446,8 +2446,8 @@
+ 	XV_HdmiRxSs_IntrDisable(HdmiRxSsPtr);
+ 	spin_unlock_irqrestore(&xhdmi->irq_lock, flags);
+ 
+-	/* retrieve EDID */
+-	if (request_firmware(&fw_edid, fw_edid_name, xhdmi->dev) == 0) {
++	/* retrieve EDID (optional file, the built-in EDID otherwise: no warning when it is missing) */
++	if (firmware_request_nowarn(&fw_edid, fw_edid_name, xhdmi->dev) == 0) {
+ 		int blocks = fw_edid->size / 128;
+ 		if ((blocks == 0) || (blocks > xhdmi->edid_blocks_max) || (fw_edid->size % 128)) {
+ 			dev_err(xhdmi->dev, "%s must be n * 128 bytes, with 1 <= n <= %d, using Xilinx built-in EDID instead.\n",
+@@ -2522,6 +2522,7 @@
+ 
+ 	/* Initialize V4L2 media entity */
+ 	xhdmi->pad.flags = MEDIA_PAD_FL_SOURCE;
++	subdev->entity.function = MEDIA_ENT_F_DV_DECODER;
+ 	subdev->entity.ops = &xhdmi_media_ops;
+ 	ret = media_entity_pads_init(&subdev->entity, 1/*npads*/, &xhdmi->pad);
+ 	if (ret < 0) {

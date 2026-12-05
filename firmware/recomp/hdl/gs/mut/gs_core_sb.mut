@@ -1,0 +1,210 @@
+# Mutations of the word scoreboard of gs_core.vhd (PLAN M9d). Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Run: PLATFORM=zcu106 FLOW=recomp make mutate MUTATE_UNITS=gs_core_sb (after make sim, which makes the scoreboard runs).
+# The runs are core_random dumps with FEATURES bit 7 (directed cases of the scoreboard) with a short and a long read
+# latency. gs_core_tb compares the memory with the CPU GS. A mutation that lets a texel read go too early gives an old
+# texel (the memory differs). A mutation that holds a texel read for ever stops the run (MAX_CLOCKS, no o_idle).
+# Do not add a mutation that cannot change the behavior of the unit. Not in the list (only a change of the speed):
+# the overlap condition of tx_rd (the scoreboard is empty if p_ovl = '0'), the full limit of S0 one entry lower, an
+# allocation also for p_ovl = '0' (the entries are not armed), the counters 12 and 13.
+
+mutation read_ignores_hit
+<<<<
+  sb_ok    <= sb_chk_q and not sb_hit_q;
+====
+  sb_ok    <= sb_chk_q;
+>>>>
+
+mutation read_ignores_check_valid
+<<<<
+  sb_ok    <= sb_chk_q and not sb_hit_q;
+====
+  sb_ok    <= not sb_hit_q;
+>>>>
+
+mutation check_valid_when_quad_leaves
+<<<<
+      if tc_ev(3) = '1' then
+====
+      if tc_ev(3) = '1' or tc_ev(0) = '1' then
+>>>>
+
+mutation check_valid_without_quad
+<<<<
+      if tc_ev(3) = '1' then
+====
+      if true then
+>>>>
+
+mutation compare_frame_word_only
+<<<<
+      if sb_arm(i) = '1' and (sb_fw(i) = a or sb_zw(i) = a) then
+====
+      if sb_arm(i) = '1' and sb_fw(i) = a then
+>>>>
+
+mutation compare_z_word_only
+<<<<
+      if sb_arm(i) = '1' and (sb_fw(i) = a or sb_zw(i) = a) then
+====
+      if sb_arm(i) = '1' and sb_zw(i) = a then
+>>>>
+
+mutation compare_without_arm
+<<<<
+      if sb_arm(i) = '1' and (sb_fw(i) = a or sb_zw(i) = a) then
+====
+      if sb_fw(i) = a or sb_zw(i) = a then
+>>>>
+
+mutation compare_misses_odd_words
+<<<<
+      if sb_arm(i) = '1' and (sb_fw(i) = a or sb_zw(i) = a) then
+====
+      if sb_arm(i) = '1' and a(0) = '0' and (sb_fw(i) = a or sb_zw(i) = a) then
+>>>>
+
+mutation arm_never
+<<<<
+        sb_arm(sb_ck) <= '1';
+====
+        sb_arm(sb_ck) <= '0';
+>>>>
+
+mutation compare_lane_0_only
+<<<<
+        if tc_qm(l) = '1' then
+====
+        if l = 0 then
+>>>>
+
+mutation quad_copy_not_updated
+<<<<
+        tc_qa <= aq_fifo(aq_rd);
+====
+>>>>
+
+mutation cache_go_ignores_scoreboard
+<<<<
+  tc_go    <= '1' when p_ovl = '0' or sb_ok = '1' else '0';
+====
+  tc_go    <= '1';
+>>>>
+
+mutation arm_without_overlap_rule
+<<<<
+      if sb_tx_go = '1' and p_ovl = '1' then
+====
+      if sb_tx_go = '1' then
+>>>>
+
+mutation entry_data_to_next_entry
+<<<<
+        sb_fw(sb_wi) <= sa_addr(21 downto 2);
+====
+        sb_fw(sb_wr) <= sa_addr(21 downto 2);
+>>>>
+
+mutation frame_address_without_psm
+<<<<
+      i_psm    => p_frame(29 downto 24),
+      i_bp     => p_frame(8 downto 0) & "00000",
+      i_bw     => p_frame(21 downto 16),
+      i_x      => s0_item(149 downto 139),
+====
+      i_psm    => "000000",
+      i_bp     => p_frame(8 downto 0) & "00000",
+      i_bw     => p_frame(21 downto 16),
+      i_x      => s0_item(149 downto 139),
+>>>>
+
+mutation z_address_of_frame_base
+<<<<
+      i_bp     => p_zbuf(8 downto 0) & "00000",
+      i_bw     => p_frame(21 downto 16),
+      i_x      => s0_item(149 downto 139),
+====
+      i_bp     => p_frame(8 downto 0) & "00000",
+      i_bw     => p_frame(21 downto 16),
+      i_x      => s0_item(149 downto 139),
+>>>>
+
+mutation address_x_y_swapped
+<<<<
+      i_x      => s0_item(149 downto 139),
+      i_y      => s0_item(138 downto 128),
+      o_valid  => open,
+      o_addr   => sa_addr,
+====
+      i_x      => s0_item(138 downto 128),
+      i_y      => s0_item(149 downto 139),
+      o_valid  => open,
+      o_addr   => sa_addr,
+>>>>
+
+mutation mark_without_writes_of_pixel
+<<<<
+          sb_mk(sb_po)   <= sb_res_in + nw;
+====
+          sb_mk(sb_po)   <= sb_res_in;
+>>>>
+
+mutation mark_counts_frame_write_only
+<<<<
+      if po_z_we = '1' then
+        nw := nw + 1;
+      end if;
+====
+>>>>
+
+mutation mark_for_pixels_without_entry
+<<<<
+        if sb_pn /= 0 then
+====
+        if true then
+>>>>
+
+mutation free_without_mark
+<<<<
+      if sb_cnt /= 0 and sb_done(sb_rt) = '1' and sb_res_out - sb_mk(sb_rt) < 128 then
+====
+      if sb_cnt /= 0 and sb_res_out - sb_mk(sb_rt) < 128 then
+>>>>
+
+mutation free_before_write_port
+<<<<
+      if sb_cnt /= 0 and sb_done(sb_rt) = '1' and sb_res_out - sb_mk(sb_rt) < 128 then
+====
+      if sb_cnt /= 0 and sb_done(sb_rt) = '1' then
+>>>>
+
+mutation free_one_write_early
+<<<<
+      if sb_cnt /= 0 and sb_done(sb_rt) = '1' and sb_res_out - sb_mk(sb_rt) < 128 then
+====
+      if sb_cnt /= 0 and sb_done(sb_rt) = '1' and sb_res_out + 1 - sb_mk(sb_rt) < 128 then
+>>>>
+
+mutation free_keeps_arm
+<<<<
+        sb_arm(sb_rt)  <= '0';
+====
+        sb_arm(sb_rt)  <= sb_arm(sb_rt);
+>>>>
+
+mutation write_count_ignores_port
+<<<<
+      if res_pop = '1' then
+        sb_res_out <= sb_res_out + 1;
+      end if;
+====
+      if po_valid = '1' then
+        sb_res_out <= sb_res_in + nw;
+      end if;
+>>>>
+
+mutation s0_ignores_full
+<<<<
+  s0_ok    <= '1' when pc < pc_lim and lgap = 0 and (p_ovl = '0' or sb_full = '0') and ovl_w = "00000" else '0';
+====
+  s0_ok    <= '1' when pc < pc_lim and lgap = 0 and ovl_w = "00000" else '0';
+>>>>

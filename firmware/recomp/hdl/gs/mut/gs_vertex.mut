@@ -1,0 +1,125 @@
+# Mutations of gs_vertex.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K32 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation prim_keeps_count
+<<<<
+            prim_r  <= i_data(10 downto 0);
+            count_r <= (others => '0');
+====
+            prim_r  <= i_data(10 downto 0);
+>>>>
+
+mutation attr_select_inverted
+<<<<
+                if ac_r = '1' then
+                  attr := prim_r;
+====
+                if ac_r = '0' then
+                  attr := prim_r;
+>>>>
+
+mutation context_bit
+<<<<
+                if attr(9) = '1' then
+                  ofs := ofs_r(1);
+====
+                if attr(8) = '1' then
+                  ofs := ofs_r(1);
+>>>>
+
+mutation strip_no_shift_q1
+<<<<
+                  q(0) := q(1);
+                  q(1) := q(2);
+====
+                  q(0) := q(1);
+>>>>
+
+mutation fan_keeps_q0_from_q2
+<<<<
+                  q(1) := q(2);
+                  c    := to_unsigned(2, 2);
+                when others =>
+====
+                  q(0) := q(2);
+                  c    := to_unsigned(2, 2);
+                when others =>
+>>>>
+
+mutation xyz3_draws
+<<<<
+              if i_reg(3) = '0' then                       -- XYZF2, XYZ2: draw
+====
+              if true then                                 -- XYZF2, XYZ2: draw
+>>>>
+
+mutation q_from_st
+<<<<
+            vtx.q    := rgbaq_r(63 downto 32);
+====
+            vtx.q    := st_r(63 downto 32);
+>>>>
+
+mutation xyzf_z_position
+<<<<
+              vtx.z := x"00" & i_data(55 downto 32);
+====
+              vtx.z := i_data(55 downto 32) & x"00";
+>>>>
+
+mutation fog_field
+<<<<
+fog_r <= i_data(63 downto 56);
+====
+fog_r <= i_data(55 downto 48);
+>>>>
+
+mutation v_field
+<<<<
+            v_r <= i_data(29 downto 16);
+====
+            v_r <= i_data(30 downto 17);
+>>>>
+
+mutation xyoffset2_into_slot0
+<<<<
+          when x"19" => ofs_r(1) <=
+====
+          when x"19" => ofs_r(0) <=
+>>>>
+
+mutation line_needs_one
+<<<<
+      when "001" | "010" | "110" => return to_unsigned(2, 2);
+====
+      when "001" | "010"         => return to_unsigned(2, 2);
+>>>>
+
+mutation prmode_field
+<<<<
+prmode_r <= i_data(10 downto 3);   -- PRMODE
+====
+prmode_r <= i_data(9 downto 2);   -- PRMODE
+>>>>
+
+mutation offset_halves_swapped
+<<<<
+                prim_out.ofx   <= ofs(15 downto 0);
+====
+                prim_out.ofx   <= ofs(31 downto 16);
+>>>>
+
+mutation prmodecont_bit
+<<<<
+          when x"1A" => ac_r <= i_data(0);
+====
+          when x"1A" => ac_r <= i_data(1);
+>>>>
+
+mutation u_field
+<<<<
+            u_r <= i_data(13 downto 0);
+====
+            u_r <= i_data(14 downto 1);
+>>>>

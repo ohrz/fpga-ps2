@@ -1,0 +1,142 @@
+# Mutations of gs_line.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules of K46 in KNOWLEDGE.md.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation point_floor_not_trunc
+<<<<
+    if v < 0 then
+      m := -v;
+      m := signed(shift_left(shift_right(unsigned(m), 4), 4));
+      return -m;
+    end if;
+====
+    if v < 0 then
+      return signed(shift_left(shift_right(unsigned(v), 4), 4));
+    end if;
+>>>>
+
+mutation steps_of_two_give_one_pixel
+<<<<
+              if stp > 1 then
+                npix <= stp;
+====
+              if stp > 2 then
+                npix <= stp;
+>>>>
+
+mutation line_gives_end_pixel
+<<<<
+                npix <= stp;
+====
+                npix <= stp + 1;
+>>>>
+
+mutation scissor_x_max_exclusive
+<<<<
+                      p_x <= signed(resize(unsigned(r_scissor(26 downto 16)), 16)) and
+====
+                      p_x < signed(resize(unsigned(r_scissor(26 downto 16)), 16)) and
+>>>>
+
+mutation scissor_y_min_exclusive
+<<<<
+                      p_y >= signed(resize(unsigned(r_scissor(42 downto 32)), 16)) and
+====
+                      p_y > signed(resize(unsigned(r_scissor(42 downto 32)), 16)) and
+>>>>
+
+mutation scanmsk_swapped
+<<<<
+                      not (r_scanmsk = "10" and p_y(0) = '0') and
+                      not (r_scanmsk = "11" and p_y(0) = '1');
+====
+                      not (r_scanmsk = "10" and p_y(0) = '1') and
+                      not (r_scanmsk = "11" and p_y(0) = '0');
+>>>>
+
+mutation iip_ignored
+<<<<
+              if r_iip = '1' and r_prim /= "000" then
+====
+              if false then
+>>>>
+
+mutation y_offset_wrong_field
+<<<<
+            ay1 := xrel(r_xyz1(31 downto 16), r_off(47 downto 32));
+====
+            ay1 := xrel(r_xyz1(31 downto 16), r_off(15 downto 0));
+>>>>
+
+mutation divider_one_bit_short
+<<<<
+              dv_k   <= 44;
+====
+              dv_k   <= 43;
+>>>>
+
+mutation position_carry_dropped
+<<<<
+                s16 := s16 + resize(cyv, 16);
+====
+                s16 := s16 + resize(cyv, 16) - resize(cyv, 16);
+>>>>
+
+mutation position_half_bit_not_used
+<<<<
+                cy1 := p2_l38(ch);
+====
+                cy1 := '0';
+>>>>
+
+mutation colour_carry_dropped
+<<<<
+                c4_res(c) <= s8 + resize(cyv, 8);
+====
+                c4_res(c) <= s8;
+>>>>
+
+mutation position_all_ones_rule_dropped
+<<<<
+                  if p2_oh(ch)(k) = '1' and p2_pa(ch)(k) = '1' then cy1 := '1'; end if;
+====
+>>>>
+
+mutation colour_decrease_sign_lost
+<<<<
+                if cn(c) = '1' then
+                  s_c(c) <= shift_left(signed(resize(ca(c), 46)), 35) - signed(resize(a1_c(c), 46));
+====
+                if false then
+                  s_c(c) <= shift_left(signed(resize(ca(c), 46)), 35) - signed(resize(a1_c(c), 46));
+>>>>
+
+mutation position_decrease_sign_lost
+<<<<
+                if ng(ch) = '1' then
+                  s_p(ch) <= shift_left(resize(s0(ch), 54), 35) - signed(a1_p(ch));
+====
+                if false then
+                  s_p(ch) <= shift_left(resize(s0(ch), 54), 35) - signed(a1_p(ch));
+>>>>
+
+mutation steps_from_min_axis
+<<<<
+            if ad(1) > mx then mx := ad(1); end if;
+====
+            if ad(1) < mx then mx := ad(1); end if;
+>>>>
+
+mutation iip_applies_to_points
+<<<<
+              if r_iip = '1' and r_prim /= "000" then
+====
+              if r_iip = '1' then
+>>>>
+
+mutation scissor_y_max_wrong_field
+<<<<
+                      p_y <= signed(resize(unsigned(r_scissor(58 downto 48)), 16)) and
+====
+                      p_y <= signed(resize(unsigned(r_scissor(57 downto 48)), 16)) and
+>>>>

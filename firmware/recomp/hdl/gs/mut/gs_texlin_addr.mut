@@ -1,0 +1,437 @@
+# Mutations of gs_texlin_addr.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules in the header of gs_texlin_addr.vhd (raster.cpp: sample and fetch).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation fixed_point_scale_wrong
+<<<<
+    return neg & std_logic_vector(to_unsigned(127 + p - 4, 8)) & std_logic_vector(m);
+====
+    return neg & std_logic_vector(to_unsigned(127 + p - 3, 8)) & std_logic_vector(m);
+>>>>
+
+mutation fixed_point_negative_as_magnitude
+<<<<
+      mag := unsigned(-signed(f));
+====
+      mag := unsigned(f);
+>>>>
+
+mutation fst_float_scale_u_wrong
+<<<<
+          s1_uf <= scale_fp(i_s, -4);
+====
+          s1_uf <= scale_fp(i_s, -3);
+>>>>
+
+mutation fst_float_scale_v_wrong
+<<<<
+          s1_vf <= scale_fp(i_t, -4);
+====
+          s1_vf <= scale_fp(i_t, -5);
+>>>>
+
+mutation fst_float_flag_ignored
+<<<<
+        if i_fst = '1' and i_fstf = '0' then
+====
+        if i_fst = '1' then
+>>>>
+
+mutation stq_u_uses_th
+<<<<
+          s1_uf <= scale_fp(i_s, lgu);
+====
+          s1_uf <= scale_fp(i_s, lgv);
+>>>>
+
+mutation stq_v_uses_tw
+<<<<
+          s1_vf <= scale_fp(i_t, lgv);
+====
+          s1_vf <= scale_fp(i_t, lgu);
+>>>>
+
+mutation tw_limit_wrong
+<<<<
+      lgu  := tw_f when tw_f <= 10 else 10;
+====
+      lgu  := tw_f when tw_f <= 10 else 9;
+>>>>
+
+mutation th_limit_wrong
+<<<<
+      lgv  := th_f when th_f <= 10 else 10;
+====
+      lgv  := th_f when th_f <= 10 else 9;
+>>>>
+
+mutation coordinates_not_held
+<<<<
+      if i_valid = '1' then
+        if i_fst = '1' and i_fstf = '0' then
+====
+      if true then
+        if i_fst = '1' and i_fstf = '0' then
+>>>>
+
+mutation half_is_one
+<<<<
+  constant FP_HALF : std_logic_vector(31 downto 0) := x"3F000000";
+====
+  constant FP_HALF : std_logic_vector(31 downto 0) := x"3F800000";
+>>>>
+
+mutation half_is_added
+<<<<
+i_b => FP_HALF, i_sub => '1',
+====
+i_b => FP_HALF, i_sub => '0',
+>>>>
+
+mutation adder_phase_swapped
+<<<<
+  add_a     <= s1_vf when ph1 = '1' else s1_uf;
+====
+  add_a     <= s1_uf when ph1 = '1' else s1_vf;
+>>>>
+
+mutation u_result_not_held
+<<<<
+      uq  <= add_res;
+====
+      uq  <= s1_uf;
+>>>>
+
+mutation split_out_of_range_early
+<<<<
+    elsif ev > 30 then
+====
+    elsif ev > 29 then
+>>>>
+
+mutation split_shift_wrong
+<<<<
+      sh := ev + 2;                -- |u'| * 2^25 = m * 2^(ev - 23 + 25)
+====
+      sh := ev + 1;                -- |u'| * 2^25 = m * 2^(ev - 23 + 25)
+>>>>
+
+mutation split_sign_lost
+<<<<
+    r.neg := f(31);
+====
+    r.neg := '0';
+>>>>
+
+mutation split_tiny_values_lost
+<<<<
+      elsif sh > -56 then
+====
+      elsif sh > -20 then
+>>>>
+
+mutation coordinate_low_bits_wrong
+<<<<
+    f12  := s.w(36 downto 25);
+====
+    f12  := s.w(35 downto 24);
+>>>>
+
+mutation coordinate_big_threshold_wrong
+<<<<
+    big  := s.w(55 downto 36) /= to_unsigned(0, 20);
+====
+    big  := s.w(55 downto 37) /= to_unsigned(0, 19);
+>>>>
+
+mutation coordinate_fraction_bit_lost
+<<<<
+    inex := s.w(24 downto 0) /= to_unsigned(0, 25);
+====
+    inex := s.w(24 downto 1) /= to_unsigned(0, 24);
+>>>>
+
+mutation negative_integer_plus_one_missing
+<<<<
+        c.lo := nf(9 downto 0) + 1;
+====
+        c.lo := nf(9 downto 0);
+>>>>
+
+mutation negative_big_is_positive
+<<<<
+      if big then
+        c.sat := to_signed(-2048, 12);
+      elsif inex then
+====
+      if big then
+        c.sat := to_signed(2047, 12);
+      elsif inex then
+>>>>
+
+mutation positive_big_is_zero
+<<<<
+      if big then
+        c.sat := to_signed(2047, 12);
+      else
+        c.sat := signed(std_logic_vector(f12));
+====
+      if big then
+        c.sat := to_signed(0, 12);
+      else
+        c.sat := signed(std_logic_vector(f12));
+>>>>
+
+mutation next_low_bits_not_incremented
+<<<<
+    r.lo := c.lo + 1;
+====
+    r.lo := c.lo;
+>>>>
+
+mutation next_sat_not_incremented
+<<<<
+      r.sat := c.sat + 1;
+====
+      r.sat := c.sat;
+>>>>
+
+mutation fraction_positive_shift_wrong
+<<<<
+      r := '0' & fr(24 downto 1);
+====
+      r := '0' & fr(23 downto 0);
+>>>>
+
+mutation fraction_negative_without_check
+<<<<
+    elsif fr = 0 then
+====
+    elsif fr(24 downto 1) = 0 then
+>>>>
+
+mutation fraction_negative_complement_wrong
+<<<<
+      x := to_unsigned(2 ** 25, 26) - resize(fr, 26);       -- 1 - fraction, in units of 2^-25
+====
+      x := to_unsigned(2 ** 24, 26) - resize(fr, 26);       -- 1 - fraction, in units of 2^-25
+>>>>
+
+mutation fraction_tie_always_up
+<<<<
+      if x(0) = '1' and x(1) = '1' then                     -- round half to even
+====
+      if x(0) = '1' then                                    -- round half to even
+>>>>
+
+mutation fraction_tie_to_odd
+<<<<
+      if x(0) = '1' and x(1) = '1' then                     -- round half to even
+====
+      if x(0) = '1' and x(1) = '0' then                     -- round half to even
+>>>>
+
+mutation fraction_float_exponent_wrong
+<<<<
+    return '0' & std_logic_vector(to_unsigned(103 + p, 8)) & std_logic_vector(n(23 downto 1));
+====
+    return '0' & std_logic_vector(to_unsigned(104 + p, 8)) & std_logic_vector(n(23 downto 1));
+>>>>
+
+mutation fraction_float_mantissa_wrong
+<<<<
+    n := shift_left(f, 24 - p);
+====
+    n := shift_left(f, 23 - p);
+>>>>
+
+mutation wrap_repeat_mask_missing
+<<<<
+        r := c.lo and size_m1;
+====
+        r := c.lo;
+>>>>
+
+mutation wrap_clamp_high_wrong
+<<<<
+        elsif c.sat > lim then
+          r := size_m1;
+====
+        elsif c.sat > lim then
+          r := mx;
+>>>>
+
+mutation wrap_region_clamp_low_wrong
+<<<<
+        if c.sat < mn_s then
+          r := mn;
+====
+        if c.sat < mn_s then
+          r := mx;
+>>>>
+
+mutation wrap_region_clamp_high_wrong
+<<<<
+        elsif mx_s < c.sat then
+          r := mx;
+====
+        elsif mx_s < c.sat then
+          r := mn;
+>>>>
+
+mutation wrap_region_repeat_wrong
+<<<<
+        r := (c.lo and mn) or mx;
+====
+        r := (c.lo or mn) and mx;
+>>>>
+
+mutation wrap_size_wrong
+<<<<
+    size_m1 := shift_right(to_unsigned(1023, 10), 10 - lg);   -- 2^lg - 1
+====
+    size_m1 := shift_right(to_unsigned(1023, 10), 11 - lg);   -- 2^lg - 1
+>>>>
+
+mutation wrap_u_uses_wmt
+<<<<
+      s5_xa <= wrap(s4_cu0, s4_sb.wms, s4_sb.lgu, s4_sb.minu, s4_sb.maxu);
+====
+      s5_xa <= wrap(s4_cu0, s4_sb.wmt, s4_sb.lgu, s4_sb.minu, s4_sb.maxu);
+>>>>
+
+mutation wrap_xb_uses_x0
+<<<<
+        s5_xb <= wrap(s4_cu1, s4_sb.wms, s4_sb.lgu, s4_sb.minu, s4_sb.maxu);
+====
+        s5_xb <= wrap(s4_cu0, s4_sb.wms, s4_sb.lgu, s4_sb.minu, s4_sb.maxu);
+>>>>
+
+mutation wrap_yb_uses_y0
+<<<<
+        s5_yb <= wrap(s4_cv1, s4_sb.wmt, s4_sb.lgv, s4_sb.minv, s4_sb.maxv);
+====
+        s5_yb <= wrap(s4_cv0, s4_sb.wmt, s4_sb.lgv, s4_sb.minv, s4_sb.maxv);
+>>>>
+
+mutation wrap_v_min_max_swapped
+<<<<
+        s5_ya <= wrap(s4_cv0, s4_sb.wmt, s4_sb.lgv, s4_sb.minv, s4_sb.maxv);
+====
+        s5_ya <= wrap(s4_cv0, s4_sb.wmt, s4_sb.lgv, s4_sb.maxv, s4_sb.minv);
+>>>>
+
+mutation clamp_maxu_field_wrong
+<<<<
+      sb.maxu  := unsigned(i_clamp(23 downto 14));
+====
+      sb.maxu  := unsigned(i_clamp(22 downto 13));
+>>>>
+
+mutation tex0_tbw_field_wrong
+<<<<
+      sb.tbw   := i_tex0(19 downto 14);
+====
+      sb.tbw   := i_tex0(18 downto 13);
+>>>>
+
+mutation tex0_psm_field_wrong
+<<<<
+      sb.psm   := i_tex0(25 downto 20);
+====
+      sb.psm   := i_tex0(26 downto 21);
+>>>>
+
+mutation tex0_tbp_field_wrong
+<<<<
+      sb.tbp   := i_tex0(13 downto 0);
+====
+      sb.tbp   := i_tex0(14 downto 1);
+>>>>
+
+mutation wrapped_data_not_held
+<<<<
+      if s4_sb.valid = '1' then
+====
+      if true then
+>>>>
+
+mutation sideband_delay_short
+<<<<
+      s3_sb <= sb_pipe(11);
+====
+      s3_sb <= sb_pipe(10);
+>>>>
+
+mutation beat_x_order_wrong
+<<<<
+  b_x     <= s5_xb when b_k(0) = '1' else s5_xa;
+====
+  b_x     <= s5_xb when b_k(1) = '1' else s5_xa;
+>>>>
+
+mutation beat_y_order_wrong
+<<<<
+  b_y     <= s5_yb when b_k(1) = '1' else s5_ya;
+====
+  b_y     <= s5_yb when b_k(0) = '1' else s5_ya;
+>>>>
+
+mutation beat_count_short
+<<<<
+        if bk = 3 then
+          bact <= '0';
+====
+        if bk = 2 then
+          bact <= '0';
+>>>>
+
+mutation beat_start_wrong
+<<<<
+        bk       <= to_unsigned(1, 2);
+====
+        bk       <= to_unsigned(2, 2);
+>>>>
+
+mutation address_psm_wrong
+<<<<
+      i_psm    => s5_sb.psm,
+====
+      i_psm    => s5_sb.psm(5 downto 1) & '0',
+>>>>
+
+mutation address_bp_wrong
+<<<<
+      i_bp     => s5_sb.tbp,
+====
+      i_bp     => s5_sb.tbp(12 downto 0) & '0',
+>>>>
+
+mutation address_bw_wrong
+<<<<
+      i_bw     => s5_sb.tbw,
+====
+      i_bw     => '0' & s5_sb.tbw(5 downto 1),
+>>>>
+
+mutation fraction_x_output_is_y
+<<<<
+        o_fx_r   <= s5_fx;
+====
+        o_fx_r   <= s5_fy;
+>>>>
+
+mutation side_output_lost
+<<<<
+        o_side_r <= s5_sb.side;
+====
+        o_side_r <= (others => '0');
+>>>>
+
+# Equivalent, not in the list:
+#  - The input i_valid of the fp32_add does not change the data path (the unit uses only the data of o_res). A change of
+#    add_valid has no effect.
+#  - negative_integer_sat_plus_one_missing (sat = -I instead of -I - 1 for a negative integer): the part sat is used only
+#    for the compare with 0, the size and MIN and MAX (all 0 or more). Each negative value gives the same result.
+#  - The saturation values (+2047, -2048) at the limits: each value of 1024 or more (a negative value) gives the same result.
+#  - The out of range case (NaN, infinity, 2^31 or more): the CPU GS is not defined there, the vectors do not have it.

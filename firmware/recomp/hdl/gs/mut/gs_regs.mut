@@ -1,0 +1,832 @@
+# Mutations of gs_regs.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K58 in KNOWLEDGE.md (AXI4-Lite register block, CSR events, IMR, SIGLBLID, IRQ).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation id_value
+<<<<
+  constant C_ID : std_logic_vector(31 downto 0) := x"47530001";
+====
+  constant C_ID : std_logic_vector(31 downto 0) := x"47530002";
+>>>>
+
+mutation imr_reset_value
+<<<<
+  constant PRIV_RESET : reg64_array_t := (I_IMR => x"0000000000007F00", others => (others => '0'));
+====
+  constant PRIV_RESET : reg64_array_t := (I_IMR => x"0000000000007E00", others => (others => '0'));
+>>>>
+
+mutation csr_field_bit_constant
+<<<<
+  csr_val  <= x"551B" & "01" & i_field & "00000000" & csr_ev;
+====
+  csr_val  <= x"551B" & "01" & '0' & "00000000" & csr_ev;
+>>>>
+
+mutation pending_ignores_mask
+<<<<
+  gs_pending <= '1' when (csr_ev and not pr(I_IMR)(12 downto 8)) /= "00000" else '0';
+====
+  gs_pending <= '1' when csr_ev /= "00000" else '0';
+>>>>
+
+mutation gif_status_bits_swapped
+<<<<
+        when C_OFF_GIF_STATUS  => v(0) := i_gif_idle; v(1) := i_gif_error;
+====
+        when C_OFF_GIF_STATUS  => v(0) := i_gif_error; v(1) := i_gif_idle;
+>>>>
+
+mutation fb_count_halves_swapped
+<<<<
+        when C_OFF_FB_COUNT    => v := i_fb_drop_cnt & i_fb_frame_cnt;
+====
+        when C_OFF_FB_COUNT    => v := i_fb_frame_cnt & i_fb_drop_cnt;
+>>>>
+
+mutation mem_status_bits_swapped
+<<<<
+        when C_OFF_MEM_STATUS  => v(0) := i_mem_flush_busy; v(1) := i_mem_err; v(2) := flush_done_s;
+====
+        when C_OFF_MEM_STATUS  => v(0) := i_mem_flush_busy; v(1) := flush_done_s; v(2) := i_mem_err;
+>>>>
+
+mutation disp_ctrl_read_bits_swapped
+<<<<
+        when C_OFF_DISP_CTRL   => v(1) := disp_tv; v(2) := disp_pal; v(3) := disp_auto; v(4) := disp_ext_vsync;
+====
+        when C_OFF_DISP_CTRL   => v(1) := disp_pal; v(2) := disp_tv; v(3) := disp_auto; v(4) := disp_ext_vsync;
+>>>>
+
+mutation disp_ctrl_ext_vsync_read_missing
+<<<<
+v(3) := disp_auto; v(4) := disp_ext_vsync;
+====
+v(3) := disp_auto;
+>>>>
+
+mutation disp_ctrl_ext_vsync_read_bit_3
+<<<<
+v(3) := disp_auto; v(4) := disp_ext_vsync;
+====
+v(3) := disp_ext_vsync; v(4) := disp_auto;
+>>>>
+
+mutation irq_status_bits_shifted
+<<<<
+          v(0) := irq_done_s; v(1) := i_gif_idle; v(2) := irq_drop_s; v(3) := gs_pending;
+====
+          v(0) := irq_done_s; v(1) := i_gif_idle; v(2) := gs_pending; v(3) := irq_drop_s;
+>>>>
+
+mutation strobe_uses_lane_0
+<<<<
+      if s(i) = '1' then
+====
+      if s(0) = '1' then
+>>>>
+
+mutation high_word_at_plus_8
+<<<<
+      if off = PRIV_OFF(i) or off = PRIV_OFF(i) + 4 then
+====
+      if off = PRIV_OFF(i) or off = PRIV_OFF(i) + 8 then
+>>>>
+
+mutation csr_clear_ignores_strobe
+<<<<
+                if w_strb(0) = '1' and w_data(b) = '1' then clr(b) := '1'; end if;
+====
+                if w_data(b) = '1' then clr(b) := '1'; end if;
+>>>>
+
+mutation csr_event_bit_4_not_clearable
+<<<<
+              for b in 0 to 4 loop
+====
+              for b in 0 to 3 loop
+>>>>
+
+mutation csr_reset_without_strobe_check
+<<<<
+              if w_strb(1) = '1' and w_data(9) = '1' then
+====
+              if w_data(9) = '1' then
+>>>>
+
+mutation csr_reset_does_not_clear_events
+<<<<
+                gs_reset <= '1';
+                clr := (others => '1');
+====
+                gs_reset <= '1';
+>>>>
+
+mutation csr_clear_wins_over_event
+<<<<
+      csr_ev <= (csr_ev and not clr) or evs;
+====
+      csr_ev <= (csr_ev or evs) and not clr;
+>>>>
+
+mutation csr_event_pulse_not_stored
+<<<<
+      evs := i_ev_edwint & i_ev_vsint & i_ev_hsint & i_ev_finish & i_ev_signal;
+====
+      evs := i_ev_edwint & i_ev_vsint & i_ev_hsint & i_ev_signal & i_ev_finish;
+>>>>
+
+mutation siglblid_low_word_or_mask
+<<<<
+        pr(I_SIG)(31 downto 0) <= (pr(I_SIG)(31 downto 0) and not i_sig_mask) or (i_sig_data and i_sig_mask);
+====
+        pr(I_SIG)(31 downto 0) <= (pr(I_SIG)(31 downto 0) or i_sig_mask) and i_sig_data;
+>>>>
+
+mutation siglblid_high_word_data_inverted
+<<<<
+        pr(I_SIG)(63 downto 32) <= (pr(I_SIG)(63 downto 32) and not i_sig_mask) or (i_sig_data and i_sig_mask);
+====
+        pr(I_SIG)(63 downto 32) <= (pr(I_SIG)(63 downto 32) and not i_sig_mask) or (i_sig_data and not i_sig_mask);
+>>>>
+
+mutation display_start_ignores_auto
+<<<<
+      if st = '1' or (disp_auto = '1' and i_vsync = '1') then
+====
+      if st = '1' or i_vsync = '1' then
+>>>>
+
+mutation display_start_needs_vsync
+<<<<
+      if st = '1' or (disp_auto = '1' and i_vsync = '1') then
+====
+      if (st = '1' or disp_auto = '1') and i_vsync = '1' then
+>>>>
+
+mutation display_start_auto_from_ext_vsync
+<<<<
+      if st = '1' or (disp_auto = '1' and i_vsync = '1') then
+====
+      if st = '1' or ((disp_auto = '1' or disp_ext_vsync = '1') and i_vsync = '1') then
+>>>>
+
+mutation display_start_by_ext_vsync_write
+<<<<
+                if w_data(0) = '1' then st := '1'; end if;
+====
+                if w_data(0) = '1' or w_data(4) = '1' then st := '1'; end if;
+>>>>
+
+mutation disp_ext_vsync_not_stored
+<<<<
+                disp_ext_vsync <= w_data(4);
+====
+                disp_ext_vsync <= '0';
+>>>>
+
+mutation disp_ext_vsync_from_bit_3
+<<<<
+                disp_ext_vsync <= w_data(4);
+====
+                disp_ext_vsync <= w_data(3);
+>>>>
+
+mutation disp_ext_vsync_write_ignores_strobe
+<<<<
+                disp_ext_vsync <= w_data(4);
+                if w_data(0) = '1' then st := '1'; end if;
+              end if;
+====
+                if w_data(0) = '1' then st := '1'; end if;
+              end if;
+              disp_ext_vsync <= w_data(4);
+>>>>
+
+mutation disp_ext_vsync_output_tied_0
+<<<<
+  o_disp_ext_vsync <= disp_ext_vsync;
+====
+  o_disp_ext_vsync <= '0';
+>>>>
+
+mutation disp_ext_vsync_output_is_auto
+<<<<
+  o_disp_ext_vsync <= disp_ext_vsync;
+====
+  o_disp_ext_vsync <= disp_auto;
+>>>>
+
+mutation display_start_bit_ignored
+<<<<
+                if w_data(0) = '1' then st := '1'; end if;
+====
+                if w_data(1) = '1' then st := '1'; end if;
+>>>>
+
+mutation flush_pulse_on_wrong_strobe
+<<<<
+              if w_strb(0) = '1' and w_data(0) = '1' then mem_flush <= '1'; end if;
+====
+              if w_strb(1) = '1' and w_data(0) = '1' then mem_flush <= '1'; end if;
+>>>>
+
+mutation flush_done_clear_on_wrong_bit
+<<<<
+              if w_strb(0) = '1' and w_data(2) = '1' then flush_done_s <= '0'; end if;
+====
+              if w_strb(0) = '1' and w_data(1) = '1' then flush_done_s <= '0'; end if;
+>>>>
+
+mutation irq_enable_bits_shifted
+<<<<
+              if w_strb(0) = '1' then irq_en <= w_data(2 downto 0); end if;
+====
+              if w_strb(0) = '1' then irq_en <= w_data(3 downto 1); end if;
+>>>>
+
+mutation irq_done_clear_on_wrong_bit
+<<<<
+                if w_data(0) = '1' then irq_done_s <= '0'; end if;
+====
+                if w_data(1) = '1' then irq_done_s <= '0'; end if;
+>>>>
+
+mutation irq_drop_not_clearable
+<<<<
+                if w_data(2) = '1' then irq_drop_s <= '0'; end if;
+====
+>>>>
+
+mutation irq_frame_done_sets_drop
+<<<<
+      if i_fb_frame_done = '1' then irq_done_s <= '1'; end if;
+====
+      if i_fb_frame_done = '1' then irq_drop_s <= '1'; end if;
+>>>>
+
+mutation irq_gif_idle_uses_wrong_enable
+<<<<
+      irq <= gs_pending or (irq_done_s and irq_en(0)) or (i_gif_idle and irq_en(1)) or
+====
+      irq <= gs_pending or (irq_done_s and irq_en(0)) or (i_gif_idle and irq_en(0)) or
+>>>>
+
+mutation irq_drop_without_enable
+<<<<
+             (irq_drop_s and irq_en(2));
+====
+             irq_drop_s;
+>>>>
+
+mutation gif_enable_ignores_strobe
+<<<<
+              if w_strb(0) = '1' then gif_enable <= w_data(0); end if;
+====
+              gif_enable <= w_data(0);
+>>>>
+
+mutation fb_base1_writes_base0
+<<<<
+            when C_OFF_FB_BASE1   => fb_base1   <= strobe(fb_base1, w_data, w_strb);
+====
+            when C_OFF_FB_BASE1   => fb_base0   <= strobe(fb_base0, w_data, w_strb);
+>>>>
+
+mutation vsync_count_offset
+<<<<
+  constant C_OFF_VSYNC_COUNT : natural := 16#058#;
+====
+  constant C_OFF_VSYNC_COUNT : natural := 16#05C#;
+>>>>
+
+mutation csr_upper_word_reads_event_bits
+<<<<
+        if w = 0 then v := csr_val; end if;
+====
+        v := csr_val;
+>>>>
+
+mutation reset_keeps_privileged_registers
+<<<<
+        pr          <= PRIV_RESET;
+====
+        null;
+>>>>
+
+mutation reset_keeps_events
+<<<<
+        csr_ev      <= (others => '0');
+        gif_enable  <= '0';
+====
+        gif_enable  <= '0';
+>>>>
+
+mutation reset_keeps_irq_enable
+<<<<
+        irq_en      <= (others => '0');
+====
+        null;
+>>>>
+
+mutation read_ready_while_response_waits
+<<<<
+  s_axi_arready <= not rvalid;
+====
+  s_axi_arready <= '1';
+>>>>
+
+mutation write_ready_while_response_waits
+<<<<
+  s_axi_awready <= not aw_got and not bvalid;
+====
+  s_axi_awready <= not aw_got;
+>>>>
+
+mutation data_ready_while_response_waits
+<<<<
+  s_axi_wready  <= not w_got and not bvalid;
+====
+  s_axi_wready  <= not w_got;
+>>>>
+
+mutation read_data_changes_while_response_waits
+<<<<
+      elsif rvalid = '0' and s_axi_arvalid = '1' then
+====
+      elsif s_axi_arvalid = '1' then
+>>>>
+
+mutation siglblid_low_software_wins
+<<<<
+      if i_sig_we(0) = '1' then
+====
+      if i_sig_we(0) = '1' and not (aw_got = '1' and w_got = '1' and bvalid = '0' and aw_addr(11 downto 2) = "0010100000") then
+>>>>
+
+mutation siglblid_high_software_wins
+<<<<
+      if i_sig_we(1) = '1' then
+====
+      if i_sig_we(1) = '1' and not (aw_got = '1' and w_got = '1' and bvalid = '0' and aw_addr(11 downto 2) = "0010100001") then
+>>>>
+
+mutation flush_done_clear_wins
+<<<<
+      if i_mem_flush_done = '1' then flush_done_s <= '1'; end if;
+====
+      if i_mem_flush_done = '1' and not (aw_got = '1' and w_got = '1' and bvalid = '0' and aw_addr(11 downto 2) = "0000010001" and w_strb(0) = '1' and w_data(2) = '1') then flush_done_s <= '1'; end if;
+>>>>
+
+mutation frame_done_clear_wins
+<<<<
+      if i_fb_frame_done = '1' then irq_done_s <= '1'; end if;
+====
+      if i_fb_frame_done = '1' and not (aw_got = '1' and w_got = '1' and bvalid = '0' and aw_addr(11 downto 2) = "0000011001" and w_strb(0) = '1' and w_data(0) = '1') then irq_done_s <= '1'; end if;
+>>>>
+
+mutation frame_drop_clear_wins
+<<<<
+      if i_fb_frame_drop = '1' then irq_drop_s <= '1'; end if;
+====
+      if i_fb_frame_drop = '1' and not (aw_got = '1' and w_got = '1' and bvalid = '0' and aw_addr(11 downto 2) = "0000011001" and w_strb(0) = '1' and w_data(2) = '1') then irq_drop_s <= '1'; end if;
+>>>>
+
+mutation csr_event_bit_4_clear_wins
+<<<<
+      csr_ev <= (csr_ev and not clr) or evs;
+====
+      csr_ev <= (csr_ev and not clr) or (evs and not (clr and "10000"));
+>>>>
+
+mutation reset_keeps_frame_done_sticky
+<<<<
+        irq_done_s  <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_frame_drop_sticky
+<<<<
+        irq_drop_s  <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_flush_done
+<<<<
+        flush_done_s <= '0';
+        disp_tv     <= '0';
+====
+        disp_tv     <= '0';
+>>>>
+
+mutation reset_keeps_gif_enable
+<<<<
+        gif_enable  <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_gif_base
+<<<<
+        gif_base    <= (others => '0');
+====
+        null;
+>>>>
+
+mutation reset_keeps_gif_size
+<<<<
+        gif_size    <= (others => '0');
+====
+        null;
+>>>>
+
+mutation reset_keeps_gif_wr_ptr
+<<<<
+        gif_wr_ptr  <= (others => '0');
+====
+        null;
+>>>>
+
+mutation reset_keeps_fb_base0
+<<<<
+        fb_base0    <= (others => '0');
+====
+        null;
+>>>>
+
+mutation reset_keeps_fb_base1
+<<<<
+        fb_base1    <= (others => '0');
+====
+        null;
+>>>>
+
+mutation reset_keeps_disp_tv
+<<<<
+        disp_tv     <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_disp_pal
+<<<<
+        disp_pal    <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_disp_auto
+<<<<
+        disp_auto   <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_disp_ext_vsync
+<<<<
+        disp_ext_vsync <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_flush_pulse
+<<<<
+        mem_flush   <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_start_pulse
+<<<<
+        disp_start  <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_gs_reset_pulse
+<<<<
+        gs_reset    <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_irq
+<<<<
+        irq         <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_write_address
+<<<<
+        aw_got      <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_write_data
+<<<<
+        w_got       <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_write_response
+<<<<
+        bvalid      <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_read_response
+<<<<
+        rvalid      <= '0';
+====
+        null;
+>>>>
+
+mutation mem_err_clear_on_wrong_bit
+<<<<
+              if w_strb(0) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; end if;
+====
+              if w_strb(0) = '1' and w_data(0) = '1' then mem_err_clr <= '1'; end if;
+>>>>
+
+mutation mem_err_clear_on_flush_done_bit
+<<<<
+              if w_strb(0) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; end if;
+====
+              if w_strb(0) = '1' and w_data(2) = '1' then mem_err_clr <= '1'; end if;
+>>>>
+
+mutation mem_err_clear_on_wrong_strobe
+<<<<
+              if w_strb(0) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; end if;
+====
+              if w_strb(1) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; end if;
+>>>>
+
+mutation mem_err_clear_without_strobe_check
+<<<<
+              if w_strb(0) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; end if;
+====
+              if w_data(1) = '1' then mem_err_clr <= '1'; end if;
+>>>>
+
+mutation mem_err_clear_pulse_stays
+<<<<
+      mem_err_clr <= '0';
+      disp_start  <= '0';
+====
+      disp_start  <= '0';
+>>>>
+
+mutation mem_err_clear_keeps_pulse_in_reset
+<<<<
+        mem_err_clr <= '0';
+        disp_start  <= '0';
+====
+        disp_start  <= '0';
+>>>>
+
+mutation mem_err_clear_also_clears_flush_done
+<<<<
+              if w_strb(0) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; end if;
+====
+              if w_strb(0) = '1' and w_data(1) = '1' then mem_err_clr <= '1'; flush_done_s <= '0'; end if;
+>>>>
+
+mutation mem_err_clear_output_tied_0
+<<<<
+  o_mem_err_clr <= mem_err_clr;
+====
+  o_mem_err_clr <= '0';
+>>>>
+
+# Survivors, not in the list. First run: 43 of 54 killed, 11 survived. The list has 37 of the 43 killed mutations
+# (6 near copies are not in the list).
+# Second state (2026-11-08): the testbench has directed tests for the gaps: a second request while a response is
+# open, an input event in the clock of a software write, a reset in the middle (all registers, sticky bits, pulses,
+# one clock reset, open AXI transactions). 30 new mutations are KILLED and are in the list. Nine of the 11 first
+# survivors are among them. Two survivors are left. Both are equivalent.
+#
+# Third state (2026-11-08): the register DISP_CTRL has bit 4 EXT_VSYNC (the vsync source of the video timer in gs_top).
+# 10 new mutations (read, write, strobe, output port, reset, no auto start and no start by the bit) are KILLED. The
+# text of disp_ctrl_read_bits_swapped has the new line. The list has 77 mutations, all KILLED (4 s with the baseline).
+#
+# Fourth state (2026-11-08): MEM_STATUS bit 1 ERROR is W1C. A write of 1 gives one pulse on o_mem_err_clr (K58, K62).
+# The testbench has a model of the sticky flag of the memory units (clear pulse, event in the same clock wins, reset).
+# 8 new mutations (wrong bit, FLUSH_DONE bit, wrong strobe lane, no strobe check, pulse longer than one clock, pulse
+# not reset, clear of FLUSH_DONE together with the error, output tied to 0) are KILLED. The list has 85 mutations.
+#
+# Equivalent (argument):
+#  - csr_upper_word_writable (a write to the high word of CSR changes pr(I_CSR)): no output and no read path uses
+#    pr(I_CSR). The read value and o_csr come from csr_val.
+#  - write_ignores_response_pending (no "bvalid = '0'" in the write condition): aw_got and w_got change only while
+#    bvalid is '0'. The write clears them in the clock that sets bvalid. Thus both are never '1' with bvalid '1'.
+#
+# Fifth state (2026-11-08): CORE_STATUS (0x070, RO) with the flags of gs_core, IDLE and PRESENT (gs_top with CORE_EN, K60).
+# The testbench sets each flag bit alone, then IDLE and PRESENT alone, then all fields, and checks that a write is ignored.
+# 7 new mutations (flag bytes swapped, flag bits shifted, IDLE and PRESENT at the wrong bit, a field tied, wrong offset).
+
+mutation core_status_flag_bytes_swapped
+<<<<
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := i_core_present;
+====
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags(7 downto 0) & i_core_flags(15 downto 8); v(16) := i_core_idle; v(31) := i_core_present;
+>>>>
+
+mutation core_status_flags_shifted
+<<<<
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := i_core_present;
+====
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags(14 downto 0) & '0'; v(16) := i_core_idle; v(31) := i_core_present;
+>>>>
+
+mutation core_status_idle_at_bit_17
+<<<<
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := i_core_present;
+====
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(17) := i_core_idle; v(31) := i_core_present;
+>>>>
+
+mutation core_status_present_at_bit_30
+<<<<
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := i_core_present;
+====
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(30) := i_core_present;
+>>>>
+
+mutation core_status_idle_tied_0
+<<<<
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := i_core_present;
+====
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := '0'; v(31) := i_core_present;
+>>>>
+
+mutation core_status_present_tied_1
+<<<<
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := i_core_present;
+====
+        when C_OFF_CORE_STATUS => v(15 downto 0) := i_core_flags; v(16) := i_core_idle; v(31) := '1';
+>>>>
+
+mutation core_status_wrong_offset
+<<<<
+  constant C_OFF_CORE_STATUS : natural := 16#070#;
+====
+  constant C_OFF_CORE_STATUS : natural := 16#074#;
+>>>>
+
+# ---- GIF unpack reset (GIF_CTRL bit 1) and memory clear (MEM_CTRL bit 1, MEM_STATUS bits 3 and 4)
+
+mutation unpack_pulse_wrong_bit
+<<<<
+if w_strb(0) = '1' and w_data(C_BIT_GIF_CTRL_UNPACK_RESET) = '1' then gif_unp_rst <= '1'; end if;
+====
+if w_strb(0) = '1' and w_data(2) = '1' then gif_unp_rst <= '1'; end if;
+>>>>
+
+mutation unpack_pulse_no_strobe
+<<<<
+if w_strb(0) = '1' and w_data(C_BIT_GIF_CTRL_UNPACK_RESET) = '1' then
+====
+if w_data(C_BIT_GIF_CTRL_UNPACK_RESET) = '1' then
+>>>>
+
+mutation unpack_pulse_stays
+<<<<
+      mem_clear   <= '0';
+      gif_unp_rst <= '0';
+
+====
+      mem_clear   <= '0';
+
+>>>>
+
+mutation unpack_pulse_not_reset
+<<<<
+        mem_clear   <= '0';
+        gif_unp_rst <= '0';
+====
+        mem_clear   <= '0';
+>>>>
+
+mutation unpack_pulse_wrong_output
+<<<<
+  o_gif_unpack_reset <= gif_unp_rst;
+====
+  o_gif_unpack_reset <= mem_clear;
+>>>>
+
+mutation clear_pulse_wrong_bit
+<<<<
+if w_strb(0) = '1' and w_data(C_BIT_MEM_CTRL_CLEAR) = '1' then mem_clear <= '1'; end if;
+====
+if w_strb(0) = '1' and w_data(2) = '1' then mem_clear <= '1'; end if;
+>>>>
+
+mutation clear_pulse_no_strobe
+<<<<
+if w_strb(0) = '1' and w_data(C_BIT_MEM_CTRL_CLEAR) = '1' then
+====
+if w_data(C_BIT_MEM_CTRL_CLEAR) = '1' then
+>>>>
+
+mutation clear_pulse_stays
+<<<<
+      mem_clear   <= '0';
+      gif_unp_rst <= '0';
+
+====
+      gif_unp_rst <= '0';
+
+>>>>
+
+mutation clear_pulse_not_reset
+<<<<
+        clear_done_s <= '0';
+        mem_clear   <= '0';
+====
+        clear_done_s <= '0';
+>>>>
+
+mutation clear_pulse_on_flush
+<<<<
+if w_strb(0) = '1' and w_data(0) = '1' then mem_flush <= '1'; end if;
+====
+if w_strb(0) = '1' and w_data(0) = '1' then mem_flush <= '1'; mem_clear <= '1'; end if;
+>>>>
+
+mutation clear_done_not_sticky
+<<<<
+      if i_mem_clear_done = '1' then clear_done_s <= '1'; end if;
+====
+      clear_done_s <= i_mem_clear_done;
+>>>>
+
+mutation clear_done_never_set
+<<<<
+      if i_mem_clear_done = '1' then clear_done_s <= '1'; end if;
+====
+
+>>>>
+
+mutation clear_done_clear_wins
+<<<<
+      if i_mem_clear_done = '1' then clear_done_s <= '1'; end if;
+====
+      if i_mem_clear_done = '1' and clear_done_s = '0' then clear_done_s <= '1'; end if;
+>>>>
+
+mutation clear_done_w1c_wrong_bit
+<<<<
+if w_strb(0) = '1' and w_data(C_BIT_MEM_STATUS_CLEAR_DONE) = '1' then clear_done_s <= '0'; end if;
+====
+if w_strb(0) = '1' and w_data(3) = '1' then clear_done_s <= '0'; end if;
+>>>>
+
+mutation clear_done_no_w1c
+<<<<
+if w_strb(0) = '1' and w_data(C_BIT_MEM_STATUS_CLEAR_DONE) = '1' then clear_done_s <= '0'; end if;
+====
+null;
+>>>>
+
+mutation clear_done_w1c_by_flush_bit
+<<<<
+if w_strb(0) = '1' and w_data(2) = '1' then flush_done_s <= '0'; end if;
+====
+if w_strb(0) = '1' and w_data(2) = '1' then flush_done_s <= '0'; clear_done_s <= '0'; end if;
+>>>>
+
+mutation clear_done_not_reset
+<<<<
+        clear_done_s <= '0';
+        mem_clear   <= '0';
+====
+        mem_clear   <= '0';
+>>>>
+
+mutation clear_busy_read_0
+<<<<
+          v(C_BIT_MEM_STATUS_CLEAR_BUSY) := i_mem_clear_busy;
+====
+          v(C_BIT_MEM_STATUS_CLEAR_BUSY) := '0';
+>>>>
+
+mutation clear_done_read_0
+<<<<
+          v(C_BIT_MEM_STATUS_CLEAR_DONE) := clear_done_s;
+====
+          v(C_BIT_MEM_STATUS_CLEAR_DONE) := '0';
+>>>>
+
+mutation clear_busy_wrong_bit
+<<<<
+  constant C_BIT_MEM_STATUS_CLEAR_BUSY : natural := 3;
+====
+  constant C_BIT_MEM_STATUS_CLEAR_BUSY : natural := 5;
+>>>>

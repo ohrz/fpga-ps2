@@ -1,0 +1,136 @@
+# Mutations of gs_sprite.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K33 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation round_not_ceil
+<<<<
+    return shift_right(v + 15, 4);
+====
+    return shift_right(v + 8, 4);
+>>>>
+
+mutation right_edge_inside
+<<<<
+          p_cx1 <= shift_right(p_hx - 1, 4);
+====
+          p_cx1 <= ceil16(p_hx);
+>>>>
+
+mutation ct24_all_bytes
+<<<<
+        o_be   <= "0111";
+====
+        o_be   <= "1111";
+>>>>
+
+mutation no_fba
+<<<<
+(i_rgbaq(31) or i_fba) & i_rgbaq(30 downto 0);
+====
+i_rgbaq(31) & i_rgbaq(30 downto 0);
+>>>>
+
+mutation scissor_y1_inclusive
+<<<<
+          p_hy  <= minimum(sc_y1, p_cy1);
+====
+          p_hy  <= minimum(sc_y1 + 1, p_cy1);
+>>>>
+
+mutation scanmsk_off
+<<<<
+        out_valid <= it_run and line_on(it_y, r_scanmsk);
+====
+        out_valid <= it_run;
+>>>>
+
+mutation stall_keeps_new_address
+<<<<
+  a_x   <= std_logic_vector(out_x) when stall = '1' else std_logic_vector(it_x);
+====
+  a_x   <= std_logic_vector(it_x);
+>>>>
+
+mutation ct16_pack_bits
+<<<<
+          h := c(31) & c(23 downto 19) & c(15 downto 11) & c(7 downto 3);
+====
+          h := c(31) & c(22 downto 18) & c(15 downto 11) & c(7 downto 3);
+>>>>
+
+mutation halfword_enable_swapped
+<<<<
+        o_be   <= "1100" when sel(1) = '1' else "0011";
+====
+        o_be   <= "0011" when sel(1) = '1' else "1100";
+>>>>
+
+mutation t8_byte_lane
+<<<<
+          when "01"   => o_be <= "0010";
+====
+          when "01"   => o_be <= "0100";
+>>>>
+
+mutation z16_data_from_high_half
+<<<<
+          h := c(15 downto 0);
+====
+          h := c(31 downto 16);
+>>>>
+
+mutation offset_y_from_x
+<<<<
+          p_y0  <= rel(r_xyz0(31 downto 16), r_offset(47 downto 32));
+====
+          p_y0  <= rel(r_xyz0(31 downto 16), r_offset(15 downto 0));
+>>>>
+
+mutation z16_uses_packed_format
+<<<<
+      when "110010" | "111010" => return F16R;   -- PSMZ16, PSMZ16S
+====
+      when "110010" | "111010" => return F16P;   -- PSMZ16, PSMZ16S
+>>>>
+
+mutation first_vertex_is_min_x
+<<<<
+          p_lx  <= minimum(p_x0, p_x1);
+====
+          p_lx  <= p_x0;
+>>>>
+
+mutation empty_row_range
+<<<<
+          if p_lx > p_hx or p_ly > p_hy or p_f = FNONE then
+====
+          if p_lx > p_hx or p_ly >= p_hy or p_f = FNONE then
+>>>>
+
+mutation scissor_x0_field
+<<<<
+unsigned(r_scissor(10 downto 0)), 18));
+====
+unsigned(r_scissor(11 downto 1)), 18));
+>>>>
+
+mutation bottom_edge_inside
+<<<<
+          p_cy1 <= shift_right(p_hy - 1, 4);
+====
+          p_cy1 <= ceil16(p_hy);
+>>>>
+
+mutation scissor_y0_field
+<<<<
+unsigned(r_scissor(42 downto 32)), 18));
+====
+unsigned(r_scissor(43 downto 33)), 18));
+>>>>
+
+mutation max_y_from_clip_missing
+<<<<
+          max_y  <= unsigned(p_hy(10 downto 0));
+====
+          max_y  <= unsigned(p_hy(10 downto 0)) + 1;
+>>>>

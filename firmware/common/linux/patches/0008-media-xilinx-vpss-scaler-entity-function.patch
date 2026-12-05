@@ -1,0 +1,13 @@
+diff --git a/drivers/media/platform/xilinx/xilinx-vpss-scaler.c b/drivers/media/platform/xilinx/xilinx-vpss-scaler.c
+index a0ca0625c..e8dff81e8 100644
+--- a/drivers/media/platform/xilinx/xilinx-vpss-scaler.c
++++ b/drivers/media/platform/xilinx/xilinx-vpss-scaler.c
+@@ -2101,6 +2101,8 @@ static int xscaler_probe(struct platform_device *pdev)
+ 
+ 	xscaler->pads[XVIP_PAD_SINK].flags = MEDIA_PAD_FL_SINK;
+ 	xscaler->pads[XVIP_PAD_SOURCE].flags = MEDIA_PAD_FL_SOURCE;
++	/* without a function media_device_register_entity warns at every probe */
++	subdev->entity.function = MEDIA_ENT_F_PROC_VIDEO_SCALER;
+ 	subdev->entity.ops = &xscaler_media_ops;
+ 
+ 	ret = media_entity_pads_init(&subdev->entity, 2, xscaler->pads);

@@ -1,0 +1,94 @@
+# Mutations of gs_addr.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K29 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation z_block_order
+<<<<
+    blk := x(5) & y(4) & x(4) & y(3) & x(3);
+    if z = '1' then
+      blk := blk xor "11000";
+====
+    blk := x(5) & y(4) & x(4) & y(3) & x(3);
+    if z = '1' then
+      blk := blk xor "10000";
+>>>>
+
+mutation z16_block_order
+<<<<
+      blk := y(5) & x(5) & y(4) & x(4) & y(3);
+    end if;
+    if z = '1' then
+      blk := blk xor "11000";
+====
+      blk := y(5) & x(5) & y(4) & x(4) & y(3);
+    end if;
+    if z = '1' then
+      blk := blk xor "01000";
+>>>>
+
+mutation psmct16s_block_order
+<<<<
+      blk := x(5) & y(4) & y(5) & x(4) & y(3);
+====
+      blk := x(5) & y(5) & y(4) & x(4) & y(3);
+>>>>
+
+mutation t8_column_table
+<<<<
+    blk := x(6) & y(5) & x(5) & y(4) & x(4);
+    tbl   := y(1) xor y(2);
+====
+    blk := x(6) & y(5) & x(5) & y(4) & x(4);
+    tbl   := y(1);
+>>>>
+
+mutation t4_bit_order
+<<<<
+y(0) & x(0) & x(4) & x(3);
+====
+y(0) & x(0) & x(3) & x(4);
+>>>>
+
+mutation t4_nibble_select
+<<<<
+          nibble := y(1);
+====
+          nibble := y(0);
+>>>>
+
+mutation t8_pages_in_row
+<<<<
+          per_row := '0' & bw(5 downto 1);
+          offset := inner8(x, y);
+====
+          per_row := bw;
+          offset := inner8(x, y);
+>>>>
+
+mutation page_row_minimum
+<<<<
+      if per_row = 0 then
+====
+      if false then
+>>>>
+
+mutation page_y_bits_32
+<<<<
+          page_y := resize(y(10 downto 5), 7);
+====
+          page_y := resize(y(9 downto 5), 7);
+>>>>
+
+mutation t8h_byte3
+<<<<
+        when PSMT8H            => layout := L32;  size := "01"; byte3 := true;
+====
+        when PSMT8H            => layout := L32;  size := "01"; byte3 := false;
+>>>>
+
+mutation t4hh_nibble
+<<<<
+size := "00"; byte3 := true; nibble := '1';
+====
+size := "00"; byte3 := true; nibble := '0';
+>>>>

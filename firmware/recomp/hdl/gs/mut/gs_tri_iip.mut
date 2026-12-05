@@ -1,0 +1,245 @@
+# Mutations of gs_tri_iip.vhd (float data path). Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# The units iipf_add and iipf_mul are in the same file: a mutation of their code changes all instances.
+# Do not add a mutation that cannot change the behavior of the unit.
+#
+# Mutations that survive (not in this list):
+#   edge_normalise_exponent: ee9 = 11 - lz8 changed to 12 - lz8 in the stage t9 of the edge values. Equivalent.
+#     The area and the edge values e0 and e1 come out of the same pipeline, thus an offset of the exponent moves
+#     all three in the same way. The weight is e * inv with inv = 1 / area, thus the offset cancels. The inside rule
+#     uses only the sign of the differences.
+#   edge_round_sticky_lost: bit 0 removed from the sticky OR (or mj9(i)(9 downto 1)) of the stage t10. Equivalent.
+#     Bit 0 of the left-aligned difference is 1 only if the difference has 35 bits (2**34 or more). A sample
+#     difference has at most 98287 in size (17 bits), thus a difference of two products is below 131070 * 98287
+#     and has at most 34 bits. The bit is always 0. Bit 9, the top bit of the sticky OR, is tested by the
+#     mutation edge_round_sticky_top_bit_lost.
+
+mutation add_sticky_lost
+<<<<
+        s4_stk <= or (s3_sm and s3_th);
+====
+        s4_stk <= '0';
+>>>>
+
+mutation add_tie_rounds_down
+<<<<
+        inc := g and (st or s7_rn(4));
+====
+        inc := g and st;
+>>>>
+
+mutation add_normalise_exponent
+<<<<
+        s7_e  <= s6_be + 1 - signed(resize(s6_c, EWI));
+====
+        s7_e  <= s6_be - signed(resize(s6_c, EWI));
+>>>>
+
+mutation add_round_carry_exponent
+<<<<
+r_s <= s8_bs; r_m <= (others => '0'); r_m(N - 1) <= '1'; r_e <= resize(s8_e + 1, EW);
+====
+r_s <= s8_bs; r_m <= (others => '0'); r_m(N - 1) <= '1'; r_e <= resize(s8_e, EW);
+>>>>
+
+mutation add_subtract_without_carry_in
+<<<<
+        ta := a & s4_eop;
+====
+        ta := a & '0';
+>>>>
+
+mutation add_zero_exponent_not_smallest
+<<<<
+        if i_am = 0 then ea := SENT; else ea := resize(i_ae, EWI); end if;
+====
+        ea := resize(i_ae, EWI);
+>>>>
+
+mutation add_swap_distance_sign
+<<<<
+s2_ad <= unsigned(-s1_d);
+====
+s2_ad <= unsigned(s1_d);
+>>>>
+
+mutation add_equal_exponent_order
+<<<<
+        if s1_d > 0 or (s1_d = 0 and s1_mge = '1') then ge := '1'; else ge := '0'; end if;
+====
+        if s1_d > 0 then ge := '1'; else ge := '0'; end if;
+>>>>
+
+mutation add_sticky_mask_late
+<<<<
+          if s2_ad > i + 3 then s3_th(i) <= '1'; else s3_th(i) <= '0'; end if;
+====
+          if s2_ad > i + 4 then s3_th(i) <= '1'; else s3_th(i) <= '0'; end if;
+>>>>
+
+mutation add_shift_saturation
+<<<<
+          s3_sh <= to_unsigned(SMAX, SHW);
+====
+          s3_sh <= to_unsigned(SMAX - 8, SHW);
+>>>>
+
+mutation mul_top_bit_case
+<<<<
+        top := m2_p(W - 1);
+====
+        top := '1';
+>>>>
+
+mutation mul_sticky_top_case
+<<<<
+          m3_st <= or m2_p(W - NR - 2 downto 0);
+====
+          m3_st <= or m2_p(W - NR - 3 downto 0);
+>>>>
+
+mutation mul_sticky_low_case
+<<<<
+          m3_st <= or m2_p(W - NR - 3 downto 0);
+====
+          m3_st <= or m2_p(W - NR - 4 downto 0);
+>>>>
+
+mutation mul_tie_rounds_down
+<<<<
+        m4_inc <= m3_g and (m3_st or m3_m(0));
+====
+        m4_inc <= m3_g and m3_st;
+>>>>
+
+mutation mul_exponent_top_case
+<<<<
+          m3_e  <= m2_e + (W - NR);
+====
+          m3_e  <= m2_e + (W - NR - 1);
+>>>>
+
+mutation mul_round_carry_exponent
+<<<<
+r_m <= (others => '0'); r_m(NR - 1) <= '1'; r_e <= resize(m4_e + 1, EW);
+====
+r_m <= (others => '0'); r_m(NR - 1) <= '1'; r_e <= resize(m4_e, EW);
+>>>>
+
+mutation mul_partial_product_shift
+<<<<
+          p := p + shift_left(resize(m1_hi, W), YL);
+====
+          p := p + shift_left(resize(m1_hi, W), YL - 1);
+>>>>
+
+mutation product_round_sticky_lost
+<<<<
+                st := '1';
+====
+                st := '0';
+>>>>
+
+mutation product_round_tie_rounds_down
+<<<<
+            inc := g4(j) and (st4(j) or l4(j));
+====
+            inc := g4(j) and st4(j);
+>>>>
+
+mutation edge_sign
+<<<<
+            sd7(i) <= sa6(i) xor d6(i)(35);
+====
+            sd7(i) <= sa6(i);
+>>>>
+
+mutation edge_round_tie_rounds_down
+<<<<
+            inc10(i) <= mj9(i)(10) and ((or mj9(i)(9 downto 0)) or mj9(i)(11));
+====
+            inc10(i) <= mj9(i)(10) and (or mj9(i)(9 downto 0));
+>>>>
+
+mutation edge_round_sticky_top_bit_lost
+<<<<
+            inc10(i) <= mj9(i)(10) and ((or mj9(i)(9 downto 0)) or mj9(i)(11));
+====
+            inc10(i) <= mj9(i)(10) and ((or mj9(i)(8 downto 0)) or mj9(i)(11));
+>>>>
+
+mutation inside_tie_rule
+<<<<
+            ins := ins and tb(i);
+====
+            ins := '0';
+>>>>
+
+mutation inverse_round_sticky_lost
+<<<<
+            inc := qfin(0) and (qstk or qfin(1));
+====
+            inc := qfin(0) and qfin(1);
+>>>>
+
+mutation inverse_exponent
+<<<<
+              inv_e <= resize(to_signed(-47, EW + 1) - ae, EW);
+====
+              inv_e <= resize(to_signed(-46, EW + 1) - ae, EW);
+>>>>
+
+mutation one_minus_w0_sign
+<<<<
+  nw0_s <= not w0_s;
+====
+  nw0_s <= w0_s;
+>>>>
+
+mutation w2_minus_w1_sign
+<<<<
+  nw1d_s <= not w1d_s;
+====
+  nw1d_s <= w1d_s;
+>>>>
+
+mutation colour_cut_sign
+<<<<
+            cb(k) <= 0 - cb1_u(k);
+====
+            cb(k) <= cb1_u(k);
+>>>>
+
+mutation colour_flat_start_value
+<<<<
+                cm_a(k) <= unsigned(r_c2(8 * k + 7 downto 8 * k));
+====
+                cm_a(k) <= unsigned(r_c0(8 * k + 7 downto 8 * k));
+>>>>
+
+mutation z_clamp_high
+<<<<
+        elsif zz_e >= -20 then
+====
+        elsif zz_e >= -19 then
+>>>>
+
+mutation z_clamp_negative
+<<<<
+        if zz_m = 0 or zz_s = '1' or zz_e < -52 then
+====
+        if zz_m = 0 or zz_e < -52 then
+>>>>
+
+mutation z_start_exponent
+<<<<
+z0_e <= to_signed(-21, EW) - signed(to_unsigned(zlz, EW));
+====
+z0_e <= to_signed(-20, EW) - signed(to_unsigned(zlz, EW));
+>>>>
+
+mutation area_sign_for_inverse
+<<<<
+                n := ev_s(0);
+====
+                n := '0';
+>>>>

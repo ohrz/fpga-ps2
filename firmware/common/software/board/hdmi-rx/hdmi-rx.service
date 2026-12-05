@@ -1,0 +1,17 @@
+[Unit]
+Description=HDMI input: EDID and capture pipeline at boot (firmware/common/software/board/hdmi-rx)
+RequiresMountsFor=/opt/hdmi-rx
+# board configuration installed with the script; the script itself checks the design's
+# device tree node (DT_NODE) and does nothing under another design
+ConditionPathExists=/opt/hdmi-rx/hdmi-rx.conf
+After=local-fs.target systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=90s
+ExecStart=/opt/hdmi-rx/hdmi_rx_setup.sh /opt/hdmi-rx/hdmi-rx.conf
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,284 @@
+# Mutations of gs_texc.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the texture cache with a quad port (S1 compare, snoop of the writes, fill, direct reads, hit pipeline).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+# ---- snoop of the core writes and of the host writes (coherence)
+
+mutation snoop_forward_removed
+<<<<
+      if hw /= "0000" and not ((sn_v = '1' and sn_la = la) or inv_r = '1') then
+====
+      if hw /= "0000" and not (inv_r = '1') then
+>>>>
+
+mutation inval_forward_removed
+<<<<
+      if hw /= "0000" and not ((sn_v = '1' and sn_la = la) or inv_r = '1') then
+====
+      if hw /= "0000" and not (sn_v = '1' and sn_la = la) then
+>>>>
+
+mutation snoop_ignored
+<<<<
+      sn_v  <= i_wr_valid;
+====
+      sn_v  <= '0';
+>>>>
+
+mutation snoop_does_not_clear_the_line
+<<<<
+            val(to_integer(sn_ix))(k) <= '0';
+====
+            null;
+>>>>
+
+mutation snoop_set_without_fold
+<<<<
+      sn_ix <= fold(i_wr_addr(19 downto 4));
+====
+      sn_ix <= unsigned(i_wr_addr(SET_BITS + 3 downto 4));
+>>>>
+
+mutation snoop_clears_all_ways_of_the_set
+<<<<
+          if val(to_integer(sn_ix))(k) = '1' and tags(to_integer(sn_ix))(k) = sn_la(15 downto SET_BITS) then
+====
+          if val(to_integer(sn_ix))(k) = '1' then
+>>>>
+
+mutation inval_ignored
+<<<<
+      inv_r <= i_inval;
+====
+      inv_r <= '0';
+>>>>
+
+mutation inval_does_not_clear
+<<<<
+      if inv_r = '1' then
+        val <= (others => (others => '0'));
+      end if;
+====
+>>>>
+
+# ---- a write into the line of a fill (poison)
+
+mutation poison_never_set
+<<<<
+        poison <= '1';
+====
+        null;
+>>>>
+
+mutation fill_end_ignores_poison
+<<<<
+          val(to_integer(m_ix))(to_integer(m_way)) <= not (poison or m_hit);
+====
+          val(to_integer(m_ix))(to_integer(m_way)) <= not m_hit;
+>>>>
+
+mutation fill_end_ignores_snoop
+<<<<
+          val(to_integer(m_ix))(to_integer(m_way)) <= not (poison or m_hit);
+====
+          val(to_integer(m_ix))(to_integer(m_way)) <= not poison;
+>>>>
+
+mutation fill_snoop_without_inval
+<<<<
+  m_hit   <= '1' when (sn_v = '1' and sn_la = m_la) or inv_r = '1' else '0';
+====
+  m_hit   <= '1' when sn_v = '1' and sn_la = m_la else '0';
+>>>>
+
+mutation fill_snoop_without_core_writes
+<<<<
+  m_hit   <= '1' when (sn_v = '1' and sn_la = m_la) or inv_r = '1' else '0';
+====
+  m_hit   <= inv_r;
+>>>>
+
+# ---- compare and victim
+
+mutation hit_ignores_tag
+<<<<
+        if val(to_integer(s1_ix(l)))(w) = '1' and tags(to_integer(s1_ix(l)))(w) = la(15 downto SET_BITS) then
+====
+        if val(to_integer(s1_ix(l)))(w) = '1' then
+>>>>
+
+mutation hit_ignores_valid
+<<<<
+        if val(to_integer(s1_ix(l)))(w) = '1' and tags(to_integer(s1_ix(l)))(w) = la(15 downto SET_BITS) then
+====
+        if tags(to_integer(s1_ix(l)))(w) = la(15 downto SET_BITS) then
+>>>>
+
+mutation hit_way_bit_0_wrong
+<<<<
+      wy(l)(0) := hw(1) or hw(3);
+====
+      wy(l)(0) := hw(1);
+>>>>
+
+mutation victim_tag_wrong_bits
+<<<<
+          tags(to_integer(m_ix))(vict) <= m_la(15 downto SET_BITS);
+====
+          tags(to_integer(m_ix))(vict) <= m_la(15 - SET_BITS downto 0);
+>>>>
+
+mutation victim_invalid_way_not_first
+<<<<
+            if not fnd and m_excl(w) = '0' and val(to_integer(m_ix))(w) = '0' then
+====
+            if false then
+>>>>
+
+mutation victim_ignores_quad_lines
+<<<<
+            if not fnd and m_excl(w) = '0' then
+====
+            if not fnd then
+>>>>
+
+mutation victim_quad_lines_not_latched
+<<<<
+              m_excl <= excl;
+====
+              m_excl <= "0000";
+>>>>
+
+mutation round_robin_not_updated
+<<<<
+          rr(to_integer(m_ix))         <= to_unsigned(vict, 2) + 1;
+====
+          rr(to_integer(m_ix))         <= rr(to_integer(m_ix));
+>>>>
+
+mutation quad_lines_of_all_sets
+<<<<
+      if s1_m(l) = '1' and h(l) = '1' and s1_ix(l) = s1_ix(ml) then
+====
+      if s1_m(l) = '1' and h(l) = '1' then
+>>>>
+
+# ---- i_go and i_nc
+
+mutation hit_ignores_go
+<<<<
+  adv_hit <= '1' when s1_v = '1' and i_go = '1' and all_hit = '1' and fs = F_IDLE else '0';
+====
+  adv_hit <= '1' when s1_v = '1' and all_hit = '1' and fs = F_IDLE else '0';
+>>>>
+
+mutation miss_ignores_go
+<<<<
+          if s1_v = '1' and i_go = '1' and all_hit = '0' then
+====
+          if s1_v = '1' and all_hit = '0' then
+>>>>
+
+mutation nc_ignored
+<<<<
+            if s1_nc = '0' then
+====
+            if true then
+>>>>
+
+mutation nc_always
+<<<<
+          s1_nc <= i_nc;
+====
+          s1_nc <= '1';
+>>>>
+
+# ---- fill
+
+mutation fill_15_requests
+<<<<
+  rd_v       <= '1' when (fs = F_FILL and nreq < 16) or (fs = F_DIR and qk < 4) else '0';
+====
+  rd_v       <= '1' when (fs = F_FILL and nreq < 15) or (fs = F_DIR and qk < 4) else '0';
+>>>>
+
+mutation fill_request_address_of_response
+<<<<
+      o_rd_addr <= m_la & std_logic_vector(nreq(3 downto 0));
+====
+      o_rd_addr <= m_la & std_logic_vector(nrsp);
+>>>>
+
+mutation fill_write_address_of_request
+<<<<
+            wr_a <= m_way & m_ix & nrsp;
+====
+            wr_a <= m_way & m_ix & nreq(3 downto 0);
+>>>>
+
+mutation fill_ends_one_word_early
+<<<<
+            if nrsp = 15 then
+====
+            if nrsp = 14 then
+>>>>
+
+# ---- direct reads
+
+mutation direct_request_reads_all_lanes
+<<<<
+            qk <= next_lane(s1_m, qk + 1);
+====
+            qk <= qk + 1;
+>>>>
+
+mutation direct_response_into_lane_0
+<<<<
+            dq(rk) <= i_rsp_data;
+====
+            dq(0) <= i_rsp_data;
+>>>>
+
+mutation direct_end_at_lane_3_only
+<<<<
+  adv_dir <= '1' when fs = F_DIR and i_rsp_valid = '1' and next_lane(s1_m, rk + 1) = 4 else '0';
+====
+  adv_dir <= '1' when fs = F_DIR and i_rsp_valid = '1' and rk = 3 else '0';
+>>>>
+
+# ---- hit pipeline and output
+
+mutation ready_only_when_empty
+<<<<
+  o_ready <= (not s1_v) or s1_free;
+====
+  o_ready <= not s1_v;
+>>>>
+
+mutation read_address_of_lane_0
+<<<<
+        ra(l) <= way(l) & s1_ix(l) & unsigned(s1_a(20 * l + 3 downto 20 * l));
+====
+        ra(l) <= way(l) & s1_ix(l) & unsigned(s1_a(3 downto 0));
+>>>>
+
+mutation output_one_clock_early
+<<<<
+  o_valid <= hp(3) or dout_v;
+====
+  o_valid <= hp(2) or dout_v;
+>>>>
+
+mutation output_data_of_stage_3
+<<<<
+    o_data(32 * l + 31 downto 32 * l) <= q2(l) when hp(3) = '1' else dq(l);
+====
+    o_data(32 * l + 31 downto 32 * l) <= q1(l) when hp(3) = '1' else dq(l);
+>>>>
+
+mutation fill_event_in_fill_state
+<<<<
+  o_ev_fill <= '1' when fs = F_VICT else '0';
+====
+  o_ev_fill <= '1' when fs = F_FILL else '0';
+>>>>

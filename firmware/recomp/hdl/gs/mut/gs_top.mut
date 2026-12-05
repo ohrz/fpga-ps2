@@ -1,0 +1,367 @@
+# Mutations of gs_top.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K60 (gs_top) and K61 (gs_vtimer in gs_top) in KNOWLEDGE.md. The list has the wiring of the video
+# events (gs_vtimer or ports, mode select from the register bit EXT_VSYNC), the VSYNC_COUNT counter, the status
+# and idle values and some ties and connections of the other units.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+# ---- video timer: instance of gs_vtimer (configuration 5, VT_ENABLE = true)
+
+mutation vt_clock_generic_ignored
+<<<<
+      generic map (CLK_HZ => VT_CLK_HZ)
+====
+      generic map (CLK_HZ => 250_000_000)
+>>>>
+
+mutation vt_ext_sel_tied_0
+<<<<
+        i_ext_sel => r_disp_ext_vsync, i_ext_vsync => i_ext_vsync,
+====
+        i_ext_sel => '0', i_ext_vsync => i_ext_vsync,
+>>>>
+
+mutation vt_ext_sel_tied_1
+<<<<
+        i_ext_sel => r_disp_ext_vsync, i_ext_vsync => i_ext_vsync,
+====
+        i_ext_sel => '1', i_ext_vsync => i_ext_vsync,
+>>>>
+
+mutation vt_ext_sel_from_tv_bit
+<<<<
+        i_ext_sel => r_disp_ext_vsync, i_ext_vsync => i_ext_vsync,
+====
+        i_ext_sel => r_disp_tv, i_ext_vsync => i_ext_vsync,
+>>>>
+
+mutation vt_ext_vsync_tied_0
+<<<<
+        i_ext_sel => r_disp_ext_vsync, i_ext_vsync => i_ext_vsync,
+====
+        i_ext_sel => r_disp_ext_vsync, i_ext_vsync => '0',
+>>>>
+
+mutation vt_pal_from_tv_bit
+<<<<
+        i_pal => r_disp_pal, i_interlace => r_smode2(0),
+====
+        i_pal => r_disp_tv, i_interlace => r_smode2(0),
+>>>>
+
+mutation vt_interlace_from_bit_1
+<<<<
+        i_pal => r_disp_pal, i_interlace => r_smode2(0),
+====
+        i_pal => r_disp_pal, i_interlace => r_smode2(1),
+>>>>
+
+mutation vt_hsync_not_connected
+<<<<
+        o_vsync => ev_vsync, o_hsync => ev_hsint, o_field => ev_field,
+====
+        o_vsync => ev_vsync, o_hsync => open, o_field => ev_field,
+>>>>
+
+mutation vt_field_not_connected
+<<<<
+        o_vsync => ev_vsync, o_hsync => ev_hsint, o_field => ev_field,
+====
+        o_vsync => ev_vsync, o_hsync => ev_hsint, o_field => open,
+>>>>
+
+mutation vt_hsync_to_vsync
+<<<<
+        o_vsync => ev_vsync, o_hsync => ev_hsint, o_field => ev_field,
+====
+        o_vsync => ev_hsint, o_hsync => ev_vsync, o_field => ev_field,
+>>>>
+
+# ---- events without gs_vtimer (configurations 1 to 4, VT_ENABLE = false)
+
+mutation no_vt_vsync_tied_0
+<<<<
+    ev_vsync <= i_vsync;
+====
+    ev_vsync <= '0';
+>>>>
+
+mutation no_vt_vsync_from_ext_port
+<<<<
+    ev_vsync <= i_vsync;
+====
+    ev_vsync <= i_ext_vsync;
+>>>>
+
+mutation no_vt_hsint_tied_0
+<<<<
+    ev_hsint <= i_hsint;
+====
+    ev_hsint <= '0';
+>>>>
+
+mutation no_vt_field_tied_0
+<<<<
+    ev_field <= i_field;
+====
+    ev_field <= '0';
+>>>>
+
+# ---- gs_regs and the VSYNC_COUNT counter use the events
+
+mutation regs_auto_start_from_port
+<<<<
+      i_disp_busy => disp_busy, i_vsync => ev_vsync, i_vsync_cnt => vsync_cnt_v,
+====
+      i_disp_busy => disp_busy, i_vsync => i_vsync, i_vsync_cnt => vsync_cnt_v,
+>>>>
+
+mutation regs_vsint_from_port
+<<<<
+      i_ev_vsint => ev_vsync, i_ev_edwint => i_edwint, i_field => ev_field,
+====
+      i_ev_vsint => i_vsync, i_ev_edwint => i_edwint, i_field => ev_field,
+>>>>
+
+mutation regs_hsint_from_port
+<<<<
+i_ev_hsint => ev_hsint,
+====
+i_ev_hsint => i_hsint,
+>>>>
+
+mutation regs_field_from_port
+<<<<
+      i_ev_vsint => ev_vsync, i_ev_edwint => i_edwint, i_field => ev_field,
+====
+      i_ev_vsint => ev_vsync, i_ev_edwint => i_edwint, i_field => i_field,
+>>>>
+
+mutation vsync_counter_from_port
+<<<<
+      elsif ev_vsync = '1' then
+====
+      elsif i_vsync = '1' then
+>>>>
+
+mutation vsync_counter_adds_two
+<<<<
+        vsync_cnt <= vsync_cnt + 1;
+====
+        vsync_cnt <= vsync_cnt + 2;
+>>>>
+
+mutation vsync_counter_not_reset
+<<<<
+        vsync_cnt <= (others => '0');
+      elsif ev_vsync = '1' then
+====
+        null;
+      elsif ev_vsync = '1' then
+>>>>
+
+# ---- status and idle values, a connection of another unit
+
+mutation mem_err_only_arbiter
+<<<<
+  mem_err     <= a_err or m_axi_err;
+====
+  mem_err     <= a_err;
+>>>>
+
+mutation disp_busy_without_fbout
+<<<<
+  disp_busy   <= pc_busy or fb_busy;
+====
+  disp_busy   <= pc_busy;
+>>>>
+
+mutation disp_busy_without_pcrtc
+<<<<
+  disp_busy   <= pc_busy or fb_busy;
+====
+  disp_busy   <= fb_busy;
+>>>>
+
+mutation idle_settle_one_clock
+<<<<
+  constant IDLE_SETTLE : natural := 4;
+====
+  constant IDLE_SETTLE : natural := 1;
+>>>>
+
+mutation idle_settle_three_clocks
+<<<<
+  constant IDLE_SETTLE : natural := 4;
+====
+  constant IDLE_SETTLE : natural := 3;
+>>>>
+
+mutation edwint_not_connected
+<<<<
+i_ev_edwint => i_edwint
+====
+i_ev_edwint => '0'
+>>>>
+
+mutation flush_register_not_connected
+<<<<
+      i_flush => r_mem_flush, o_flush_done => a_fdone, o_flush_busy => a_fbusy, o_err => a_err,
+====
+      i_flush => '0', o_flush_done => a_fdone, o_flush_busy => a_fbusy, o_err => a_err,
+>>>>
+
+# ---- MEM_STATUS bit 1 (W1C): the clear pulse of gs_regs goes to gs_memarb and gs_mem
+
+mutation mem_err_only_gs_mem
+<<<<
+  mem_err     <= a_err or m_axi_err;
+====
+  mem_err     <= m_axi_err;
+>>>>
+
+mutation err_clear_not_from_regs
+<<<<
+      i_mem_err => mem_err, o_mem_err_clr => mem_err_clr,
+====
+      i_mem_err => mem_err, o_mem_err_clr => open,
+>>>>
+
+mutation err_clear_not_connected_gs_memarb
+<<<<
+o_flush_busy => a_fbusy, o_err => a_err,
+      i_err_clr => mem_err_clr,
+====
+o_flush_busy => a_fbusy, o_err => a_err,
+      i_err_clr => '0',
+>>>>
+
+mutation err_clear_not_connected_gs_mem
+<<<<
+o_idle => o_mem_idle, o_axi_err => m_axi_err,
+      i_err_clr => mem_err_clr,
+====
+o_idle => o_mem_idle, o_axi_err => m_axi_err,
+      i_err_clr => '0',
+>>>>
+
+mutation err_clear_gs_mem_always
+<<<<
+o_idle => o_mem_idle, o_axi_err => m_axi_err,
+      i_err_clr => mem_err_clr,
+====
+o_idle => o_mem_idle, o_axi_err => m_axi_err,
+      i_err_clr => '1',
+>>>>
+
+# ---- GS memory on chip (MEM_ONCHIP = true, runs 8 to 10): the connections of gs_pcache
+
+mutation onchip_flush_not_connected
+<<<<
+        i_be => m_be, i_nmask => m_nmask, o_rvalid => m_rvalid, o_rdata => m_rdata,
+        i_flush => m_flush, o_flush_done => m_fdone, o_idle => o_mem_idle,
+====
+        i_be => m_be, i_nmask => m_nmask, o_rvalid => m_rvalid, o_rdata => m_rdata,
+        i_flush => '0', o_flush_done => m_fdone, o_idle => o_mem_idle,
+>>>>
+
+mutation onchip_base_zero
+<<<<
+RD_PIPE => PC_RD_PIPE, C_BASE => GS_MEM_BASE)
+====
+RD_PIPE => PC_RD_PIPE, C_BASE => x"00000000")
+>>>>
+
+mutation onchip_err_not_connected
+<<<<
+        o_axi_err => m_axi_err, i_err_clr => mem_err_clr,
+====
+        o_axi_err => open, i_err_clr => mem_err_clr,
+>>>>
+
+mutation onchip_err_clear_not_connected
+<<<<
+        o_axi_err => m_axi_err, i_err_clr => mem_err_clr,
+====
+        o_axi_err => m_axi_err, i_err_clr => '0',
+>>>>
+
+# ---- stall of the display chain: o_ready of gs_fbout drives i_ready of gs_pcrtc (K60)
+
+mutation stall_ready_tied_1
+<<<<
+      i_ready => fb_ready,
+====
+      i_ready => '1',
+>>>>
+
+mutation stall_ready_inverted
+<<<<
+      i_ready => fb_ready,
+====
+      i_ready => not fb_ready,
+>>>>
+
+mutation stall_ready_output_open
+<<<<
+      o_ready => fb_ready,
+====
+      o_ready => open,
+>>>>
+
+mutation stall_generic_not_passed
+<<<<
+                 V_REP => V_REP, MAX_W => MAX_W, LINES => LINES, STALL_EN => STALL_EN)
+====
+                 V_REP => V_REP, MAX_W => MAX_W, LINES => LINES)
+>>>>
+
+mutation stall_generic_forced_off
+<<<<
+                 V_REP => V_REP, MAX_W => MAX_W, LINES => LINES, STALL_EN => STALL_EN)
+====
+                 V_REP => V_REP, MAX_W => MAX_W, LINES => LINES, STALL_EN => false)
+>>>>
+
+# Stall state (2026-11-08): o_ready of gs_fbout drives i_ready of gs_pcrtc and the generic STALL_EN goes to gs_fbout (K60).
+# The 5 mutations "stall_*" are KILLED. The list has 38 mutations, all KILLED (nvc: 139 s with 6 jobs, 7 runs, baseline
+# 42 s; GHDL mcode: first state 837 s with 4 jobs). The testbench has 7 runs now: run 2 has STALL_EN = false (a fast
+# configuration without a drop), run 4 has a 2x2 repeat with a fast memory and a fast frame buffer slave (STALL_MIN):
+# without the stall, gs_fbout drops frame 141 there. The monitor p_stall reads three signals and the generic STALL_EN of
+# gs_fbout with external names: i_ready of gs_pcrtc must be o_ready of gs_fbout (stall_ready_tied_1, stall_ready_inverted),
+# the generic must be the generic of gs_top (stall_generic_not_passed, stall_generic_forced_off, run 2 with false).
+# stall_ready_output_open leaves i_ready undefined: the display stops (TIMEOUT of the frame). The first state of the
+# testbench (without the check of the generic) let stall_generic_not_passed survive: the units give the same result
+# with the default of STALL_EN when the configuration has no drop.
+#
+# State 2026-11-08: the list has 28 mutations. All are KILLED (343 s with hdl-mutate.sh, 5 configurations, 8 jobs). The
+# baseline needs 176 s. With the 5 mutations of MEM_STATUS bit 1 (fifth state below) the list has 33 mutations, all
+# KILLED (398 s with 4 jobs, baseline 169 s).
+# 15 mutations are killed in run 4 (configuration 5, VT_ENABLE = true): the 10 mutations of the
+# instance of gs_vtimer (the mode select is the register bit EXT_VSYNC, DISP_CTRL bit 4) and 5 mutations of the use of the
+# events by gs_regs and the VSYNC_COUNT counter. 13 mutations are killed in run 1 (configuration 3, VT_ENABLE = false):
+# the 4 mutations of the port path, 2 of the VSYNC_COUNT counter and the 7 mutations of the status and idle values.
+# The testbench closes the 4 gaps of the first state:
+#  - mem_err_only_arbiter: phase E2 gives an AXI error response (SLVERR) to gs_mem (read and write) between the model
+#    and gs_top. MEM_STATUS bit 1 must be '1', sticky, a W1C of bit 1 must clear it, a new error must set it again
+#    and a reset must clear it.
+#  - disp_busy_without_fbout and disp_busy_without_pcrtc: one picture runs again with a frame buffer slave that holds the
+#    last write response. DISP_STATUS must be busy while gs_pcrtc is idle and gs_fbout is busy. It must also be busy
+#    just after the start, while only gs_pcrtc is busy.
+#  - idle_settle_one_clock and idle_settle_three_clocks: a monitor measures the clocks between the last busy clock of the
+#    core (quadword or core busy) and the rise of o_irq with the GIF idle interrupt. The rise needs 6 or more clocks.
+#  - edwint_not_connected: phase C pulses i_edwint and checks CSR bit 4, the IMR mask, o_irq and W1C.
+#
+# Fifth state (2026-11-08): MEM_STATUS bit 1 is W1C (gs_regs o_mem_err_clr to i_err_clr of gs_memarb and gs_mem, K58).
+# The flag a_err of gs_memarb needs a response of gs_mem without a read in flight. gs_mem never gives it, thus phase E2
+# forces the signal m_rvalid in gs_top to '1' for one clock (external name, VHDL-2008 force). So mem_err_only_gs_mem is
+# KILLED now (the old state had no test for a_err). The 5 new mutations (clear pulse not from gs_regs, not connected to
+# gs_memarb, not connected to gs_mem, held at 1 at gs_mem, mem_err without a_err) are KILLED.
+# Not testable (no mutation): an error in the clock of the clear pulse. The clear pulse comes from a register write and
+# the error comes from the AXI port or from the forced signal, thus no test can put both in one clock. The units test
+# this (gs_memarb_tb D7, gs_mem_tb T15).
+#
+# State 2026-11-08 (GS memory on chip, PLAN speed step 2): the 4 mutations "onchip_*" change the connections of
+# gs_pcache in the generate g_mem_chip. The testbench has a run 8 with MEM_ONCHIP = true (6 URAM frames and 2 BRAM
+# frames, many page misses). Phase E2 reads a second page for the new read error, because gs_pcache holds the whole
+# page of the first reads. The list has 42 mutations, all KILLED (nvc: 289 s with 8 jobs, 8 runs, baseline 86 s). The
+# 4 mutations "onchip_*" are KILLED in run 8.

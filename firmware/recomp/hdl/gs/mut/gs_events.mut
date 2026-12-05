@@ -1,0 +1,182 @@
+# Mutations of gs_events.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K60 (gs_top with the core), PLAN M5ag in KNOWLEDGE.md. The test is gs_top_core_tb (gs_top with CORE_EN = true):
+# the events of the GS dumps, the phases E1 to E4 (order, data, time after the last pixel write, queue stop, GS reset).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation event_does_not_wait_for_idle_core
+<<<<
+        pop  := count /= 0 and settle_n = SETTLE and i_core_idle = '1' and i_take = '0';
+====
+        pop  := count /= 0 and i_take = '0';
+>>>>
+
+mutation hold_threshold_too_late
+<<<<
+  o_hold    <= '1' when count >= DEPTH - 3 else '0';
+====
+  o_hold    <= '1' when count >= DEPTH else '0';
+>>>>
+
+mutation hold_never
+<<<<
+  o_hold    <= '1' when count >= DEPTH - 3 else '0';
+====
+  o_hold    <= '0';
+>>>>
+
+mutation decode_signal_as_label
+<<<<
+  ev_kind <= "00" when u_w0_reg = x"60" else
+====
+  ev_kind <= "00" when u_w0_reg = x"6F" else
+>>>>
+
+mutation decode_finish_as_label
+<<<<
+             "01" when u_w0_reg = x"61" else
+====
+             "01" when u_w0_reg = x"6F" else
+>>>>
+
+mutation signal_register_not_accepted
+<<<<
+(u_w0_reg = x"60" or u_w0_reg = x"61" or u_w0_reg = x"62")
+====
+(u_w0_reg = x"61" or u_w0_reg = x"62")
+>>>>
+
+mutation finish_register_not_accepted
+<<<<
+(u_w0_reg = x"60" or u_w0_reg = x"61" or u_w0_reg = x"62")
+====
+(u_w0_reg = x"60" or u_w0_reg = x"62")
+>>>>
+
+mutation label_register_not_accepted
+<<<<
+(u_w0_reg = x"60" or u_w0_reg = x"61" or u_w0_reg = x"62")
+====
+(u_w0_reg = x"60" or u_w0_reg = x"61")
+>>>>
+
+mutation other_register_accepted
+<<<<
+(u_w0_reg = x"60" or u_w0_reg = x"61" or u_w0_reg = x"62")
+====
+(u_w0_reg(7 downto 6) = "01")
+>>>>
+
+mutation signal_updates_label_word
+<<<<
+              o_signal   <= '1';
+              o_sig_we   <= "01";
+====
+              o_signal   <= '1';
+              o_sig_we   <= "10";
+>>>>
+
+mutation label_updates_signal_word
+<<<<
+              o_sig_we   <= "10";
+              o_sig_data <= e(31 downto 0);
+====
+              o_sig_we   <= "01";
+              o_sig_data <= e(31 downto 0);
+>>>>
+
+mutation signal_data_and_mask_swapped
+<<<<
+              o_sig_we   <= "01";
+              o_sig_data <= e(31 downto 0);
+              o_sig_mask <= e(63 downto 32);
+====
+              o_sig_we   <= "01";
+              o_sig_data <= e(63 downto 32);
+              o_sig_mask <= e(31 downto 0);
+>>>>
+
+mutation label_data_and_mask_swapped
+<<<<
+              o_sig_we   <= "10";
+              o_sig_data <= e(31 downto 0);
+              o_sig_mask <= e(63 downto 32);
+====
+              o_sig_we   <= "10";
+              o_sig_data <= e(63 downto 32);
+              o_sig_mask <= e(31 downto 0);
+>>>>
+
+mutation finish_also_gives_signal
+<<<<
+            when "01" =>
+              o_finish   <= '1';
+====
+            when "01" =>
+              o_finish   <= '1';
+              o_signal   <= '1';
+>>>>
+
+mutation read_pointer_stuck
+<<<<
+          rd_ptr <= (rd_ptr + 1) mod DEPTH;
+====
+          rd_ptr <= rd_ptr;
+>>>>
+
+mutation write_pointer_stuck
+<<<<
+          wr_ptr    <= (wr_ptr + 1) mod DEPTH;
+====
+          wr_ptr    <= wr_ptr;
+>>>>
+
+mutation count_not_decremented
+<<<<
+        if pop then cnt := cnt - 1; end if;
+====
+        null;
+>>>>
+
+mutation count_not_incremented
+<<<<
+        if push then cnt := cnt + 1; end if;
+====
+        null;
+>>>>
+
+mutation entry_kind_always_signal
+<<<<
+          q(wr_ptr) <= ev_kind & u_w0_data;
+====
+          q(wr_ptr) <= "00" & u_w0_data;
+>>>>
+
+mutation unpack_takes_each_clock
+<<<<
+      i_valid     => i_take,
+====
+      i_valid     => '1',
+>>>>
+
+mutation unpack_not_reset
+<<<<
+      i_reset     => unp_rst,
+      i_valid     => i_take,
+====
+      i_reset     => '0',
+      i_valid     => i_take,
+>>>>
+
+mutation unpack_reset_ignored
+<<<<
+  unp_rst <= i_reset or i_gif_reset;
+====
+  unp_rst <= i_reset;
+>>>>
+
+# Equivalent (argument), for the core gs_core of this repository:
+#  - settle_time_1_clock (SETTLE 1 in place of 4): gs_core gives o_idle = '0' in the clock after a quadword goes in
+#    (in_valid_d) and holds it until all work is done. The three more clocks of SETTLE are a margin for a core that
+#    is slower to leave the idle state. The same margin is in gs_top (IDLE_SETTLE). No testbench can show the margin.
+#  - settle_counter_not_reset_by_take (the counter ignores i_take): the idle value of the core is '0' in the clock after
+#    each take, thus the counter restarts for the same reason.

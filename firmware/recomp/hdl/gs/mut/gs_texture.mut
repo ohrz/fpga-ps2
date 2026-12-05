@@ -1,0 +1,396 @@
+# Mutations of gs_texture.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules of K51 in KNOWLEDGE.md.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation tex2_mask_wrong
+<<<<
+  constant TEX2_MASK : std_logic_vector(63 downto 0) := x"FFFFFFE003F00000";
+====
+  constant TEX2_MASK : std_logic_vector(63 downto 0) := x"FFFFFFE003E00000";
+>>>>
+
+mutation tex2_replaces_tex0
+<<<<
+              tex0_r(c)  <= (tex0_r(c) and not TEX2_MASK) or (i_reg_data and TEX2_MASK);
+====
+              tex0_r(c)  <= i_reg_data;
+>>>>
+
+mutation write_not_blocked_by_clut_ready
+<<<<
+  ready   <= '1' when pend = '0' and rel_tex0 = '0' and rel_tex2 = '0' and clut_ready = '1' and lin_wait = 0 and flush = 0 else '0';
+====
+  ready   <= '1' when pend = '0' and rel_tex0 = '0' and rel_tex2 = '0' and lin_wait = 0 and flush = 0 else '0';
+>>>>
+
+mutation clamp_context_swapped
+<<<<
+  clamp_in <= clamp_r(1) when i_ctx = '1' else clamp_r(0);
+====
+  clamp_in <= clamp_r(0) when i_ctx = '1' else clamp_r(1);
+>>>>
+
+mutation tex0_context_swapped
+<<<<
+  tex0_in  <= tex0_r(1) when i_ctx = '1' else tex0_r(0);
+====
+  tex0_in  <= tex0_r(0) when i_ctx = '1' else tex0_r(1);
+>>>>
+
+mutation clamp_write_to_wrong_context
+<<<<
+            when x"08" | x"09" =>
+              c := to_integer(unsigned(i_reg_addr(0 downto 0)));
+              clamp_r(c) <= i_reg_data;
+====
+            when x"08" | x"09" =>
+              c := 0;
+              clamp_r(c) <= i_reg_data;
+>>>>
+
+mutation texa_aem_wrong_bit
+<<<<
+    aem   => texa_r(15),
+====
+    aem   => texa_r(14),
+>>>>
+
+mutation texa_ta1_wrong_field
+<<<<
+    ta1   => texa_r(39 downto 32),
+====
+    ta1   => texa_r(47 downto 40),
+>>>>
+
+mutation tcc_wrong_bit
+<<<<
+    tcc   => tex0_in(34),
+====
+    tcc   => tex0_in(33),
+>>>>
+
+mutation tfx_wrong_field
+<<<<
+    tfx   => tex0_in(36 downto 35),
+====
+    tfx   => tex0_in(37 downto 36),
+>>>>
+
+mutation csa_to_texfn_wrong_field
+<<<<
+    csa   => tex0_in(60 downto 56),
+====
+    csa   => tex0_in(59 downto 55),
+>>>>
+
+mutation cpsm_wrong_field
+<<<<
+    cpsm  => tex0_in(54 downto 51),
+====
+    cpsm  => tex0_in(55 downto 52),
+>>>>
+
+mutation texclut_ignores_ready
+<<<<
+  texclut_we <= '1' when i_reg_we = '1' and ready = '1' and i_reg_addr = x"1C" else '0';
+====
+  texclut_we <= '1' when i_reg_we = '1' and i_reg_addr = x"1C" else '0';
+>>>>
+
+mutation address_low_bits_delay_short
+<<<<
+  fn_alo <= lo_pipe(MEM_LATENCY).alo when lb.valid = '0' else lb.alo;
+====
+  fn_alo <= lo_pipe(1).alo when lb.valid = '0' else lb.alo;
+>>>>
+
+mutation context_delay_short
+<<<<
+  fn_ctx <= ctx_pipe(MEM_LATENCY + 3) when lb.valid = '0' else (
+====
+  fn_ctx <= ctx_pipe(MEM_LATENCY + 2) when lb.valid = '0' else (
+>>>>
+
+mutation tex2_decode_as_tex0
+<<<<
+      i_tex2_we    => rel_tex2,
+====
+      i_tex2_we    => '0',
+>>>>
+
+# The mutations below are for the bilinear filter (generic LINEAR = true). The runs with the generic LINEAR = true and
+# bilinear vectors kill them (see the case of gs_texture in hdl-mutate.sh).
+
+mutation tex1_mmin_bit_used
+<<<<
+(i_ctx = '1' and tex1_r(1)(5) = '1')
+====
+(i_ctx = '1' and tex1_r(1)(6) = '1')
+>>>>
+
+mutation tex1_contexts_swapped
+<<<<
+((i_ctx = '1' and tex1_r(1)(5) = '1') or (i_ctx = '0' and tex1_r(0)(5) = '1'))
+====
+((i_ctx = '1' and tex1_r(0)(5) = '1') or (i_ctx = '0' and tex1_r(1)(5) = '1'))
+>>>>
+
+mutation tex1_write_to_wrong_context
+<<<<
+            when x"14" | x"15" =>
+              c := to_integer(unsigned(i_reg_addr(0 downto 0)));
+====
+            when x"14" | x"15" =>
+              c := 0;
+>>>>
+
+mutation bilinear_sample_rate_too_high
+<<<<
+          lin_wait <= 3;
+====
+          lin_wait <= 2;
+>>>>
+
+mutation bilinear_sample_rate_too_low
+<<<<
+and clut_ready = '1' and lin_wait = 0
+====
+and clut_ready = '1' and inflight_l = 0 and lin_wait = 0
+>>>>
+
+mutation bilinear_wait_not_counted_down
+<<<<
+          lin_wait <= lin_wait - 1;
+====
+          lin_wait <= 0;
+>>>>
+
+mutation clut_load_before_bilinear_samples_left
+<<<<
+        if pend = '1' and inflight = 0 and inflight_l = 0 then
+====
+        if pend = '1' and inflight = 0 then
+>>>>
+
+mutation bilinear_texel_keeps_tfx
+<<<<
+    tfx   => "01",
+====
+    tfx   => lb.side(33 downto 32),
+>>>>
+
+mutation beat_psm_wrong_field
+<<<<
+    psm   => lb.side(66 downto 61),
+====
+    psm   => lb.side(65 downto 60),
+>>>>
+
+mutation beat_cpsm_wrong_field
+<<<<
+    cpsm  => lb.side(60 downto 57),
+====
+    cpsm  => lb.side(61 downto 58),
+>>>>
+
+mutation beat_csa_wrong_field
+<<<<
+    csa   => lb.side(56 downto 52),
+====
+    csa   => lb.side(57 downto 53),
+>>>>
+
+mutation beat_ta0_wrong_field
+<<<<
+    ta0   => lb.side(51 downto 44),
+====
+    ta0   => lb.side(52 downto 45),
+>>>>
+
+mutation beat_aem_wrong_bit
+<<<<
+    aem   => lb.side(43),
+====
+    aem   => lb.side(42),
+>>>>
+
+mutation beat_ta1_wrong_field
+<<<<
+    ta1   => lb.side(42 downto 35),
+====
+    ta1   => lb.side(43 downto 36),
+>>>>
+
+mutation beat_address_low_bits_lost
+<<<<
+  fn_alo <= lo_pipe(MEM_LATENCY).alo when lb.valid = '0' else lb.alo;
+====
+  fn_alo <= lo_pipe(MEM_LATENCY).alo when lb.valid = '0' else "00";
+>>>>
+
+mutation beat_nibble_lost
+<<<<
+  fn_nib <= lo_pipe(MEM_LATENCY).nib when lb.valid = '0' else lb.nib;
+====
+  fn_nib <= lo_pipe(MEM_LATENCY).nib when lb.valid = '0' else '0';
+>>>>
+
+mutation beat_pipe_address_low_bits_wrong
+<<<<
+        bt_pipe(1) <= (valid => la_valid, k => la_k, alo => la_addr(1 downto 0), nib => la_nibble,
+====
+        bt_pipe(1) <= (valid => la_valid, k => la_k, alo => la_addr(2 downto 1), nib => la_nibble,
+>>>>
+
+mutation beat_memory_address_wrong
+<<<<
+  o_mem_addr  <= clut_maddr when clut_mvalid = '1' else la_addr(21 downto 2) when la_valid = '1' else tx_addr(21 downto 2);
+====
+  o_mem_addr  <= clut_maddr when clut_mvalid = '1' else la_addr(20 downto 1) when la_valid = '1' else tx_addr(21 downto 2);
+>>>>
+
+mutation beat_valid_to_filter_early
+<<<<
+        i_valid => bt2(4).valid,
+====
+        i_valid => bt2(3).valid,
+>>>>
+
+mutation filter_texel_bytes_reversed
+<<<<
+        i_texel => fn1_a & fn1_b & fn1_g & fn1_r,
+====
+        i_texel => fn1_r & fn1_g & fn1_b & fn1_a,
+>>>>
+
+mutation filter_beat_number_wrong
+<<<<
+        i_k     => bt2(4).k,
+====
+        i_k     => bt2(4).k xor "01",
+>>>>
+
+mutation filter_fraction_x_is_y
+<<<<
+        i_fx    => bt2(4).fx,
+====
+        i_fx    => bt2(4).fy,
+>>>>
+
+mutation tfx_unit_tcc_wrong_bit
+<<<<
+        i_tcc     => tl_side(34),
+====
+        i_tcc     => tl_side(33),
+>>>>
+
+mutation tfx_unit_tfx_wrong_field
+<<<<
+        i_tfx     => tl_side(33 downto 32),
+====
+        i_tfx     => tl_side(34 downto 33),
+>>>>
+
+mutation tfx_unit_red_wrong_field
+<<<<
+        i_r       => tl_side(7 downto 0),
+====
+        i_r       => tl_side(15 downto 8),
+>>>>
+
+mutation tfx_unit_alpha_wrong_field
+<<<<
+        i_a       => tl_side(31 downto 24),
+====
+        i_a       => tl_side(30 downto 23),
+>>>>
+
+mutation tfx_unit_texel_format
+<<<<
+        i_psm     => "000000",
+====
+        i_psm     => "000001",
+>>>>
+
+mutation side_ta0_ta1_swapped
+<<<<
+    ctx_side <= ctx_in.psm & ctx_in.cpsm & ctx_in.csa & ctx_in.ta0 & ctx_in.aem & ctx_in.ta1 & ctx_in.tcc & ctx_in.tfx &
+====
+    ctx_side <= ctx_in.psm & ctx_in.cpsm & ctx_in.csa & ctx_in.ta1 & ctx_in.aem & ctx_in.ta0 & ctx_in.tcc & ctx_in.tfx &
+>>>>
+
+mutation bilinear_beats_counted_as_nearest
+<<<<
+  fast_done <= fn_valid and not bt2(4).valid;
+====
+  fast_done <= fn_valid;
+>>>>
+
+mutation beats_go_to_output
+<<<<
+  o_valid   <= fn2_valid or fast_done;
+====
+  o_valid   <= fn2_valid or fn_valid;
+>>>>
+
+mutation output_alpha_from_wrong_unit
+<<<<
+  o_a       <= fn2_a when fn2_valid = '1' else fn1_a;
+====
+  o_a       <= fn1_a when fn2_valid = '1' else fn2_a;
+>>>>
+
+mutation nearest_context_valid_for_bilinear
+<<<<
+    valid => take_f,
+====
+    valid => take,
+>>>>
+
+mutation float_flag_not_passed
+<<<<
+        i_fstf   => i_fstf,
+====
+        i_fstf   => '0',
+>>>>
+
+mutation filter_result_not_masked_after_reset
+<<<<
+    fn2_valid <= fn2_raw when flush = 0 else '0';
+====
+    fn2_valid <= fn2_raw;
+>>>>
+
+mutation no_wait_after_reset
+<<<<
+        if LINEAR then
+          flush <= FLUSH_N;
+        end if;
+====
+        null;
+>>>>
+
+mutation ready_during_wait_after_reset
+<<<<
+and lin_wait = 0 and flush = 0 else '0';
+====
+and lin_wait = 0 else '0';
+>>>>
+
+# Equivalent, not in the list: the priority of the memory port (the texture first, not the CLUT load first).
+# The two readers never ask in the same clock (o_conflict is 0 in all valid use), thus the choice has no effect.
+
+# Equivalent, not in the list (an argument, not a proof):
+#  - write_released_without_wait (a TEX0 or TEX2 write goes to gs_clut without the wait for an empty pipeline).
+#    The CLUT lookup of the last sample is at E(L+4). The first CLUT entry of the new load is written at E(5+L)
+#    or later (header of gs_clut.vhd). A directed run with 600 hazard samples at latency 1, 2 and 5 did not kill it.
+#  - pending_write_gives_tex0_to_clut (a TEX2 write goes to gs_clut as a TEX0 write). Both ports get the same
+#    merged data. gs_clut uses only fields inside the TEX2 mask (CLD, CBP, PSM, CSM, CSA, CPSM).
+# Equivalent, not in the list (bilinear filter): TCC of the first texel decode (a texel with TCC = 0 gives the alpha of the
+# vertex colour in the first decode, but the second decode with TCC = 0 ignores the texel alpha too). The priority of the memory port (the CLUT load, the bilinear beats, the
+# nearest texel): the readers never ask in the same clock. A TEX1 write with the reset of tex1_r: the testbench writes
+# TEX1 again after each reset. The clear of the beat valid flags before the texel decode after a reset (the unit removes
+# the result of the old samples at the output, with or without the clear). i_valid of gs_tex with take instead of take_f: the extra address valid pulses only
+# a memory read that nobody uses.
+# Not in the list because it does not end: inflight_not_counted_down (the counter of samples in the pipeline never
+# goes down). The unit waits for ever. The run ends only at MUT_TIMEOUT and the log is 2 GB large.

@@ -1,0 +1,100 @@
+########################################################################
+# ZCU106 uEnv.txt (@...@: filled in by FLOW=boot make copy)
+#
+# Boot menu (10 s, default SD):
+#   SD Boot        Image + kernel DTB from partition 1, rootfs on partition 2
+#   TFTP/NFS Boot  Image + kernel DTB from @TFTP_SERVER_IP@:@TFTP_DIR@/ (FLOW=boot make tftpboot),
+#                  rootfs over NFS (@NFS_ROOT@)
+# U-Boot prompt: press a key at "Hit any key to stop autoboot" (before the menu).
+#   SD Boot HDMI   U-Boot loads zcu106_hdmi.bit.bin into the PL (fpga load) and boots the DTB with the HDMI nodes
+#                  (firmware/targets/zcu106/sw/hdmi/install-hdmi-bundle.sh puts the files on the card)
+#   PS2 recomp     the block of FLOW=netboot make uenv (firmware/targets/zcu106/netboot/uEnv-recomp.txt),
+#                  appended as entry 3
+# The SD and TFTP/NFS entries do not load a PL design.
+########################################################################
+
+########################################################################
+# Linux Kernel Files (SD partition 1 and TFTP server use the same names)
+########################################################################
+linux_kernel_image=Image
+linux_fdt_image=kernel-zynqmp-zcu106-revA.dtb
+
+# Network boot: board and server addresses
+serverip=@TFTP_SERVER_IP@
+ipaddr=@BOARD_IP@
+netmask=@NET_MASK@
+gatewayip=@NET_GATEWAY@
+nfs_root_file=@NFS_ROOT@
+
+# sets nfs_path with the addresses expanded
+set_nfs_args=setenv nfs_path root=/dev/nfs rw nfsroot=${serverip}:${nfs_root_file},v3,tcp ip=${ipaddr}:${serverip}:@NET_GATEWAY@:@NET_MASK@:@BOARD_HOSTNAME@:eth0:off
+
+########################################################################
+# Linux Boot Arguments
+#  * linux_boot_args_console : ex) console=ttyPS0,115200
+#  * linux_boot_args_rootfs  : ex) root=/dev/mmcblk0p2 rw rootwait (SD Boot only)
+#  * linux_boot_args_systemd : ex) systemd.unit=multi-user.target
+#  * linux_boot_args_cpuidle : ex) cpuidle.off=1
+#  * linux_boot_args_cma     : ex) cma=256M
+#  * linux_boot_args_uio     : ex) uio_pdrv_genirq.of_id=generic-uio
+#  * linux_boot_args_other   : ex) net.ifnames=0
+# net.ifnames=0: kernel interface names, independent of the rootfs: eth0 PS GEM,
+# eth1 the PL 10G port (eth_ring, loaded later); without it systemd renames the GEM to end0
+########################################################################
+linux_boot_args_console=console=ttyPS0,115200
+linux_boot_args_rootfs=root=/dev/mmcblk0p2 rw rootwait
+linux_boot_args_systemd=systemd.unit=multi-user.target
+linux_boot_args_cpuidle=cpuidle.off=1
+linux_boot_args_cma=cma=256M
+linux_boot_args_uio=uio_pdrv_genirq.of_id=generic-uio
+linux_boot_args_other=net.ifnames=0
+
+########################################################################
+# Commands
+########################################################################
+linux_boot_cmd=booti 0x00200000 - 0x00100000
+sd_load=fatload ${devtype} ${devnum}:${distro_bootpart} 0x00200000 ${linux_kernel_image} && fatload ${devtype} ${devnum}:${distro_bootpart} 0x00100000 ${linux_fdt_image}
+# TFTP files in the board's directory /srv/tftp/@TFTP_DIR@ (FLOW=boot make tftpboot, TFTP_DIR)
+tftp_dir=@TFTP_DIR@
+net_load=tftpboot 0x00200000 ${tftp_dir}/${linux_kernel_image} && tftpboot 0x00100000 ${tftp_dir}/${linux_fdt_image}
+
+args_sd=setenv bootargs ${linux_boot_args_console} ${linux_boot_args_rootfs} ${linux_boot_args_systemd} ${linux_boot_args_cpuidle} ${linux_boot_args_cma} ${linux_boot_args_uio} ${linux_boot_args_other}
+args_net=run set_nfs_args; setenv bootargs ${linux_boot_args_console} ${nfs_path} ${linux_boot_args_systemd} ${linux_boot_args_cpuidle} ${linux_boot_args_cma} ${linux_boot_args_uio} ${linux_boot_args_other}
+
+# zcu106_hdmi: PL bitstream from partition 1 (loaded before Linux, the DT has the PL nodes), its DTB, console on
+# the serial port; fbcon on the HDMI output in hdmi_video (default empty: preferred mode of the sink's EDID, 1080p60
+# on a typical monitor; a DVI monitor gets at most 165 MHz from the driver, Dell U2711 1920x1200@60; to force a
+# mode: video=HDMI-A-1:<mode>)
+hdmi_bit=zcu106_hdmi.bit.bin
+hdmi_load=fatload ${devtype} ${devnum}:${distro_bootpart} 0x04000000 ${hdmi_bit} && fpga load 0 0x04000000 ${filesize}
+hdmi_video=
+hdmi_args=setenv linux_fdt_image system-zcu106-hdmi.dtb && setenv linux_boot_args_other ${linux_boot_args_other} ${hdmi_video}
+
+########################################################################
+# Last boot menu entry: bootmenu-last.txt on partition 1 holds
+# "bootmenu_default=N". uenvcmd imports it before the menu; each entry runs remember with its number, which writes the
+# file only when the number changes (env export + fatwrite, no saveenv). If the chosen entry fails or the menu is
+# left (Exit/ESC), sd_fallback boots SD (entry 0) with the values of before the menu instead of the rest of boot.scr
+# (kernel and DT bootargs without root= end in a kernel panic); the remembered entry stays.
+# last_addr 0x03f00000: below the bitstream buffer 0x04000000, above kernel and DTB.
+########################################################################
+last_file=bootmenu-last.txt
+last_addr=0x03f00000
+last_load=if test -e ${devtype} ${devnum}:${distro_bootpart} /${last_file}; then fatload ${devtype} ${devnum}:${distro_bootpart} ${last_addr} ${last_file} && env import -t ${last_addr} ${filesize} bootmenu_default; fi
+remember=if test "${bootmenu_default}" != "${last_n}"; then setenv bootmenu_default ${last_n}; env export -t ${last_addr} bootmenu_default && fatwrite ${devtype} ${devnum}:${distro_bootpart} ${last_addr} ${last_file} ${filesize}; fi
+sd_save=setenv sd_fdt ${linux_fdt_image}; setenv sd_console ${linux_boot_args_console}; setenv sd_other ${linux_boot_args_other}
+sd_fallback=echo "boot menu: entry failed or menu left, SD Boot (entry 0)"; setenv linux_fdt_image ${sd_fdt}; setenv linux_boot_args_console ${sd_console}; setenv linux_boot_args_other ${sd_other}; run args_sd && run sd_load && run linux_boot_cmd
+
+########################################################################
+# Boot menu (bootmenu of U-Boot), preselected: the last entry (bootmenu-last.txt, see above), else bootmenu_default.
+# "Exit"/ESC leaves the menu: sd_fallback.
+########################################################################
+bootmenu_0=SD Boot - ZCU106=setenv last_n 0; run remember; run args_sd && run sd_load && run linux_boot_cmd
+bootmenu_1=TFTP/NFS Boot - ZCU106 (@TFTP_SERVER_IP@)=setenv last_n 1; run remember; run args_net && run net_load && run linux_boot_cmd
+bootmenu_2=SD Boot - ZCU106 HDMI in/out (zcu106_hdmi)=setenv last_n 2; run remember; run hdmi_load && run hdmi_args && run args_sd && run sd_load && run linux_boot_cmd
+# bootmenu_3 is the PS2 recomp entry (FLOW=netboot make uenv appends it). bootmenu lists the entries up to the
+# first missing number.
+bootmenu_delay=10
+bootmenu_default=0
+
+uenvcmd=run sd_save; run last_load; bootmenu; run sd_fallback

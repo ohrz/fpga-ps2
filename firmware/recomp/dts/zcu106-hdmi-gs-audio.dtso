@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Title   : Device tree overlay of the HDMI audio path of zcu106_hdmi_gs
+ * File    : zcu106-hdmi-gs-audio.dtso
+ * Author  : Konstantin Schmidt (mr_pleasant@gmx.de)
+ * Company : OHRZ
+ * Created : 2026-11-08
+ * License : MIT
+ *
+ * Description:
+ * The block design of zcu106_hdmi_gs with AUDIO_EN 1 (default) has the HDMI
+ * audio path (section 5 of zcu106_hdmi_gs.tcl, PLAN M7). The script
+ * firmware/recomp/scripts/build-gs-dtb.sh applies this overlay after
+ * zcu106-hdmi-gs.dtso, also with AUDIO_EN 1 (default). AUDIO_EN 0 gives a
+ * DTB without these nodes. The DTB must agree with the bitstream: a driver
+ * that reads a register of a missing AXI slave stops the kernel with an
+ * external abort.
+ *
+ *   aud_fmt  audio_formatter at 0xA0080000, irq_mm2s on pl_ps_irq0 bit 7
+ *            (SPI 96). Driver xlnx_formatter_pcm
+ *            (CONFIG_SND_SOC_XILINX_AUDIO_FORMATTER=y). "xlnx,tx" points to
+ *            the HDMI TX node. The driver then makes the device
+ *            "xlnx_snd_card". The card driver xlnx_pl_snd_card (=y) links it
+ *            to the codec DAI of xilinx-hdmi-tx.ko. The card name is
+ *            "xlnx-hdmi-snd-card-0", the ALSA ID is "xlnxhdmisndcard".
+ *   aud_acr  hdmi_acr_ctrl at 0xA0090000. No driver binds it. The HDMI TX
+ *            driver maps it through "xlnx,xlnx-hdmi-acr-ctrl" and writes
+ *            N (offset 0x0C) and the enable (offset 0x04).
+ *   aud_mclk fixed clock 24576000 Hz (MMCM aud_clk of the block design,
+ *            24.575975 MHz on the board). The card driver calls
+ *            clk_set_rate(512 x fs). A fixed clock keeps its rate, thus
+ *            only 48000 Hz gives the correct speed. Use plughw (it converts
+ *            other rates) or the runtime (48000 Hz).
+ *
+ * Clock 71 of zynqmp_clk is pl_clk0 (100 MHz). It is the same clock as
+ * s_axi_cpu_aclk and s_axis_audio_aclk of hdmi_tx in the base DTB.
+ *
+ * Copyright (c) 2026 by OHRZ
+ */
+
+/dts-v1/;
+/plugin/;
+
+&{/} {
+	aud_mclk: aud-mclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24576000>;
+		clock-output-names = "aud_mclk";
+	};
+};
+
+&amba_pl {
+	aud_acr: hdmi-acr-ctrl@a0090000 {
+		compatible = "xlnx,hdmi-acr-ctrl-1.0";
+		reg = <0x0 0xa0090000 0x0 0x10000>;
+	};
+
+	aud_fmt: audio-formatter@a0080000 {
+		compatible = "xlnx,audio-formatter-1.0";
+		reg = <0x0 0xa0080000 0x0 0x10000>;
+		interrupt-parent = <&gic>;
+		interrupt-names = "irq_mm2s";
+		interrupts = <0 96 4>;
+		clock-names = "s_axi_lite_aclk", "aud_mclk", "m_axis_mm2s_aclk";
+		clocks = <&zynqmp_clk 71>, <&aud_mclk>, <&zynqmp_clk 71>;
+		xlnx,tx = <&hdmi_tx>;
+	};
+};
+
+&hdmi_tx {
+	xlnx,audio-enabled;
+	xlnx,xlnx-hdmi-acr-ctrl = <&aud_acr>;
+	xlnx,snd-pcm = <&aud_fmt>;
+};

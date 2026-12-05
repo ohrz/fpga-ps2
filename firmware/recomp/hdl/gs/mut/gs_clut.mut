@@ -1,0 +1,147 @@
+# Mutations of gs_clut.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the mutations of the author (K41 in KNOWLEDGE.md), as texts of the unit.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation cbp_taken_from_cbp1_field
+<<<<
+          cbp := tex(50 downto 37);
+====
+          cbp := tex(51 downto 38);
+>>>>
+
+mutation cld1_updates_cbp0
+<<<<
+            when "001" => load := true;
+====
+            when "001" => load := true; cbp0 <= cbp; v0 <= '1';
+>>>>
+
+mutation cld4_compares_cbp1
+<<<<
+              load := not (v0 = '1' and cbp0 = cbp);
+====
+              load := not (v0 = '1' and cbp1 = cbp);
+>>>>
+
+mutation cld4_no_cbp0_update
+<<<<
+              load := not (v0 = '1' and cbp0 = cbp);
+              cbp0 <= cbp;
+====
+              load := not (v0 = '1' and cbp0 = cbp);
+>>>>
+
+mutation cld4_no_valid_flag
+<<<<
+              load := not (v0 = '1' and cbp0 = cbp);
+====
+              load := not (cbp0 = cbp);
+>>>>
+
+mutation cld5_compares_cbp0
+<<<<
+              load := not (v1 = '1' and cbp1 = cbp);
+====
+              load := not (v1 = '1' and cbp0 = cbp);
+>>>>
+
+mutation cld6_7_load
+<<<<
+            when others => load := false;
+====
+            when others => load := true;
+>>>>
+
+mutation cpsm_16s_as_16
+<<<<
+      i_psm    => "00" & p_cpsm,
+====
+      i_psm    => "00" & (p_cpsm and "0111"),
+>>>>
+
+mutation csm1_256_no_swap
+<<<<
+        j      := std_logic_vector(i8(7 downto 5)) & std_logic(i8(3)) & std_logic(i8(4)) & std_logic_vector(i8(2 downto 0));
+====
+        j      := std_logic_vector(i8(7 downto 5)) & std_logic(i8(4)) & std_logic(i8(3)) & std_logic_vector(i8(2 downto 0));
+>>>>
+
+mutation csm1_csa_bits
+<<<<
+        e_slot <= "0" & p_csa(3 downto 0) & std_logic_vector(i8(3 downto 0));
+====
+        e_slot <= "0" & p_csa(4 downto 1) & std_logic_vector(i8(3 downto 0));
+>>>>
+
+mutation csm2_cou_times8
+<<<<
+      cat10  := std_logic_vector(cou) & "0000";
+====
+      cat10  := '0' & std_logic_vector(cou) & "000";
+>>>>
+
+mutation csm2_csa_4bit
+<<<<
+      cat9   := p_csa & "0000";
+====
+      cat9   := '0' & p_csa(3 downto 0) & "0000";
+>>>>
+
+mutation csm2_no_csa
+<<<<
+      cat9   := p_csa & "0000";
+====
+      cat9   := "00000" & "0000";
+>>>>
+
+mutation ct24_no_mask
+<<<<
+      wr_data <= x"00" & w(23 downto 0);
+====
+      wr_data <= w;
+>>>>
+
+mutation entries_16_as_8
+<<<<
+              p_last  <= x"0F";
+====
+              p_last  <= x"07";
+>>>>
+
+mutation half_select_swapped
+<<<<
+      if dl(MEM_LATENCY).hi = '1' then
+====
+      if dl(MEM_LATENCY).hi = '0' then
+>>>>
+
+mutation lookup_no_csa
+<<<<
+  lk_slot <= '0' & i_lk_csa & i_lk_idx(3 downto 0) when i_lk_four = '1' else '0' & i_lk_idx;
+====
+  lk_slot <= "00000" & i_lk_idx(3 downto 0) when i_lk_four = '1' else '0' & i_lk_idx;
+>>>>
+
+mutation psmt8h_not_256
+<<<<
+            eight := (psm = "010011") or (psm = "011011");   -- PSMT8, PSMT8H
+====
+            eight := (psm = "010011");   -- PSMT8, PSMT8H
+>>>>
+
+mutation tex2_port_ignored
+<<<<
+            tex := i_tex2;
+====
+            tex := i_tex0;
+>>>>
+
+mutation texclut_live_not_latched
+<<<<
+    cou := unsigned(p_clut(11 downto 6));
+====
+    cou := unsigned(texclut_r(11 downto 6));
+>>>>
+
+# Equivalent, not in the list: csm1_bw_2 (CSM1 with the width 2 in place of the width of the CBW field).
+# CSM1 reads only page 0 of the CLUT buffer, thus the width has no effect (K41).

@@ -1,0 +1,115 @@
+# Mutations of gs_ztest.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K34 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation gequal_is_greater
+<<<<
+if s1_z >= s1_old then
+====
+if s1_z > s1_old then
+>>>>
+
+mutation greater_is_gequal
+<<<<
+if s1_z > s1_old then pass := '1'; else pass := '0'; end if;
+        end case;
+====
+if s1_z >= s1_old then pass := '1'; else pass := '0'; end if;
+        end case;
+>>>>
+
+mutation z_clamp_cuts_bits
+<<<<
+          s1_z <= zmax;
+====
+          s1_z <= unsigned(i_z) and zmax;
+>>>>
+
+mutation write_without_zte
+<<<<
+        o_we    <= s1_zte and pass and s1_wen;
+====
+        o_we    <= pass and s1_wen;
+>>>>
+
+mutation z24_old_keeps_byte3
+<<<<
+          s1_old <= x"00" & unsigned(i_old(23 downto 0));
+====
+          s1_old <= unsigned(i_old);
+>>>>
+
+mutation z16_half_select_inverted
+<<<<
+          if i_addr1 = '1' then
+            half := unsigned(i_old(31 downto 16));
+====
+          if i_addr1 = '0' then
+            half := unsigned(i_old(31 downto 16));
+>>>>
+
+mutation never_is_always
+<<<<
+          when "00"   => pass := '0';
+====
+          when "00"   => pass := '1';
+>>>>
+
+mutation always_is_never
+<<<<
+          when "01"   => pass := '1';
+====
+          when "01"   => pass := '0';
+>>>>
+
+mutation z24_byte_enable
+<<<<
+          o_be   <= "0111";
+====
+          o_be   <= "1111";
+>>>>
+
+mutation z_allow_ignored
+<<<<
+(not i_zmsk) and i_z_allow;
+====
+(not i_zmsk);
+>>>>
+
+mutation z16_byte_enable_swapped
+<<<<
+          if s1_addr1 = '1' then
+            o_be <= "1100";
+          else
+            o_be <= "0011";
+====
+          if s1_addr1 = '1' then
+            o_be <= "0011";
+          else
+            o_be <= "1100";
+>>>>
+
+mutation z16s_not_16_bit
+<<<<
+        elsif i_zpsm = PSMZ16 or i_zpsm = PSMZ16S then
+          zmax := x"0000FFFF";
+====
+        elsif i_zpsm = PSMZ16 then
+          zmax := x"0000FFFF";
+>>>>
+
+mutation z16_data_one_half
+<<<<
+          o_data <= std_logic_vector(s1_z(15 downto 0)) & std_logic_vector(s1_z(15 downto 0));
+====
+          o_data <= x"0000" & std_logic_vector(s1_z(15 downto 0));
+>>>>
+
+mutation z16s_old_from_full_word
+<<<<
+        elsif i_zpsm = PSMZ16 or i_zpsm = PSMZ16S then
+          if i_addr1 = '1' then
+====
+        elsif i_zpsm = PSMZ16 then
+          if i_addr1 = '1' then
+>>>>

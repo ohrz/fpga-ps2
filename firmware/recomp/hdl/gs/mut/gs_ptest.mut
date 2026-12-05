@@ -1,0 +1,115 @@
+# Mutations of gs_ptest.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K37 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation atst_less_is_leq
+<<<<
+          when "010"  => if a < unsigned(i_aref)  then
+====
+          when "010"  => if a <= unsigned(i_aref)  then
+>>>>
+
+mutation atst_leq_is_less
+<<<<
+          when "011"  => if a <= unsigned(i_aref) then
+====
+          when "011"  => if a < unsigned(i_aref) then
+>>>>
+
+mutation atst_geq_is_greater
+<<<<
+          when "101"  => if a >= unsigned(i_aref) then
+====
+          when "101"  => if a > unsigned(i_aref) then
+>>>>
+
+mutation atst_greater_is_geq
+<<<<
+          when "110"  => if a > unsigned(i_aref)  then
+====
+          when "110"  => if a >= unsigned(i_aref)  then
+>>>>
+
+mutation afail_fb_only_writes_z
+<<<<
+            when "01"   => wz := '0';
+====
+            when "01"   => wz := '1';
+>>>>
+
+mutation afail_rgb_only_writes_alpha
+<<<<
+            when others => wz := '0'; noal := '1';
+====
+            when others => wz := '0'; noal := '0';
+>>>>
+
+mutation ct16_mask_halves_swapped
+<<<<
+            o_mask <= m16 & x"FFFF";
+====
+            o_mask <= x"FFFF" & m16;
+>>>>
+
+mutation date_ct24_bit_zero
+<<<<
+          dbit := '1';
+====
+          dbit := '0';
+>>>>
+
+mutation fba_ignored
+<<<<
+          aout(7) := '1';
+====
+          aout(7) := '0';
+>>>>
+
+mutation fog_complement_256
+<<<<
+(to_unsigned(255, 8) - f) * unsigned(fc)
+====
+(to_unsigned(256, 9) - f) * unsigned(fc)
+>>>>
+
+mutation fog_rounds
+<<<<
+    return std_logic_vector(p(15 downto 8));
+====
+    return std_logic_vector(resize(shift_right(p + 128, 8), 8));
+>>>>
+
+mutation datm_inverted
+<<<<
+if i_date = '1' and dbit /= i_datm then
+====
+if i_date = '1' and dbit = i_datm then
+>>>>
+
+mutation z_allow_ignores_dest_alpha
+<<<<
+        s1_wz    <= wz and dpass;
+====
+        s1_wz    <= wz;
+>>>>
+
+mutation fb_write_ignores_dest_alpha
+<<<<
+        s1_wfb   <= wfb and dpass;
+====
+        s1_wfb   <= wfb;
+>>>>
+
+mutation ct16_date_half_inverted
+<<<<
+          if i_addr1 = '1' then dbit := i_old(31); else dbit := i_old(15); end if;
+====
+          if i_addr1 = '1' then dbit := i_old(15); else dbit := i_old(31); end if;
+>>>>
+
+mutation ct24_mask_alpha_not_kept
+<<<<
+          o_mask <= x"FF" & m32(23 downto 0);
+====
+          o_mask <= m32;
+>>>>

@@ -1,0 +1,26 @@
+########################################################################
+# >>> fpga-ps2: boot menu entry @BOOTMENU@ (append one time to the uEnv.txt of the lab card)
+# FLOW=netboot make uenv fills in the @...@ values. Remove the lines from ">>>" to "<<<"
+# to remove the entry.
+# The kernel and the device tree come from @TFTP_SERVER_IP@:@TFTP_DIR@/ (FLOW=netboot make tftpboot).
+# The root file system is the Ubuntu 24.04 of fpga-ps2 over NFS. The entry uses only BOOT.bin
+# from the card.
+# The PL design of the entry is @DESIGN@ (FLOW=netboot RECOMP_DESIGN=..., default zcu106_hdmi).
+# If the server has its bitstream (recomp_bit), U-Boot loads it into the PL and Linux boots its
+# device tree (recomp_hdmi_dtb). If the server does not have it, Linux boots the base system with
+# the board device tree. Thus the entry stays the same when the HDMI files change.
+# The entry uses the variables of the base part of uEnv.txt (files/uEnv.txt) (linux_boot_args_*, remember,
+# linux_boot_cmd).
+########################################################################
+# HDMI mode of fpga-ps2 (PLAN D7): PS2 PAL, 720x576 at 50 Hz. Linux uses the mode only if the sink lists it in its EDID.
+# The HDMI design gives no picture at 1280x720 and 720x480 (KNOWLEDGE K67).
+recomp_hdmi_mode=video=HDMI-A-1:720x576@50
+recomp_tftp_dir=@TFTP_DIR@
+recomp_nfs_root=@NFS_ROOT@
+recomp_bit=@HDMI_BIT@
+recomp_hdmi_dtb=@HDMI_DTB@
+recomp_hdmi=tftpboot 0x04000000 ${recomp_tftp_dir}/${recomp_bit} && fpga load 0 0x04000000 ${filesize}
+recomp_load=if run recomp_hdmi; then setenv recomp_dtb ${recomp_hdmi_dtb}; setenv recomp_video ${recomp_hdmi_mode}; else echo "fpga-ps2: no HDMI design on the server, base system"; setenv recomp_dtb @BASE_DTB@; setenv recomp_video; fi; tftpboot 0x00200000 ${recomp_tftp_dir}/Image && tftpboot 0x00100000 ${recomp_tftp_dir}/${recomp_dtb}
+recomp_args=setenv bootargs ${linux_boot_args_console} root=/dev/nfs rw nfsroot=${serverip}:${recomp_nfs_root},v3,tcp ip=${ipaddr}:${serverip}:@NET_GATEWAY@:@NET_MASK@:@HOSTNAME@:eth0:off ${linux_boot_args_systemd} ${linux_boot_args_cpuidle} ${linux_boot_args_cma} ${linux_boot_args_uio} ${linux_boot_args_other} ${recomp_video}
+bootmenu_@BOOTMENU@=PS2 recomp (TFTP/NFS, HDMI if on the server, fpga-ps2)=setenv last_n @BOOTMENU@; run remember; run recomp_load && run recomp_args && run linux_boot_cmd
+# <<< fpga-ps2

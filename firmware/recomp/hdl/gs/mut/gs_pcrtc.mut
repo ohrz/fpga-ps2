@@ -1,0 +1,131 @@
+# Mutations of gs_pcrtc.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules of K47 in KNOWLEDGE.md.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation circuit_2_not_preferred
+<<<<
+  s_fb   <= r_fb2 when r_pmode(1) = '1' else r_fb1;
+====
+  s_fb   <= r_fb1;
+>>>>
+
+mutation display_registers_from_circuit_1
+<<<<
+  s_disp <= r_d2  when r_pmode(1) = '1' else r_d1;
+====
+  s_disp <= r_d1;
+>>>>
+
+mutation width_without_magh
+<<<<
+          p1_den <= resize(unsigned(s_disp(26 downto 23)), 6) + 1;
+        when J_OW =>
+====
+          p1_den <= to_unsigned(1, 6);
+        when J_OW =>
+>>>>
+
+mutation height_without_magv
+<<<<
+          p1_den <= resize(unsigned(s_disp(28 downto 27)), 6) + 1;
+        when J_OH =>
+====
+          p1_den <= to_unsigned(1, 6);
+        when J_OH =>
+>>>>
+
+mutation pal_top_line
+<<<<
+          lmax := 288 * scale; top := 36 * scale; span := 256 * scale;
+====
+          lmax := 288 * scale; top := 35 * scale; span := 256 * scale;
+>>>>
+
+mutation ffmd_row_not_halved
+<<<<
+        if halved then row := py srl 1; else row := py; end if;
+====
+        row := py;
+>>>>
+
+mutation psm16_expand_with_high_bits
+<<<<
+        c := v(14 downto 10) & "000" & v(9 downto 5) & "000" & v(4 downto 0) & "000";
+====
+        c := v(14 downto 10) & v(14 downto 12) & v(9 downto 5) & v(9 downto 7) & v(4 downto 0) & v(4 downto 2);
+>>>>
+
+mutation psm16s_not_expanded
+<<<<
+      if u_psm = "00010" or u_psm = "01010" then
+====
+      if u_psm = "00010" then
+>>>>
+
+mutation merge_alpha_not_checked
+<<<<
+                        and r_pmode(15 downto 8) = x"FF"
+====
+                        and r_pmode(15 downto 9) = "1111111"
+>>>>
+
+mutation merge_ignores_magv_equal
+<<<<
+                        and r_d1(28 downto 27) = r_d2(28 downto 27) else '0';
+====
+                        else '0';
+>>>>
+
+mutation merge_dx_sign_lost
+<<<<
+          if p1_a < p1_b then
+            p2_num <= resize(p1_b - p1_a, 14); p2_neg <= '1';
+          else
+====
+          if p1_a < p1_b then
+            p2_num <= resize(p1_b - p1_a, 14);
+          else
+>>>>
+
+mutation merge_circuit1_uses_fb2
+<<<<
+        xs := resize(unsigned(r_fb1(42 downto 32)), 12) + unsigned(lx(11 downto 0));
+====
+        xs := resize(unsigned(r_fb2(42 downto 32)), 12) + unsigned(lx(11 downto 0));
+>>>>
+
+mutation merge_row_not_halved
+<<<<
+        if halved then row := unsigned(ly(11 downto 0)) srl 1; else row := unsigned(ly(11 downto 0)); end if;
+====
+        row := unsigned(ly(11 downto 0));
+>>>>
+
+mutation sof_marker_at_second_pixel
+<<<<
+      if px = 0 and py = 0 then s1_sof <= '1'; end if;
+====
+      if px = 1 and py = 0 then s1_sof <= '1'; end if;
+>>>>
+
+mutation interlace_halving_limit
+<<<<
+            when 1      => hlim := 577;
+====
+            when 1      => hlim := 576;
+>>>>
+
+mutation ntsc_line_limit
+<<<<
+          lmax := 240 * scale; top := 25 * scale; span := 224 * scale;
+====
+          lmax := 241 * scale; top := 25 * scale; span := 224 * scale;
+>>>>
+
+
+# Not in the list because it does not end: eof_marker_at_wrong_row (o_eof at the line after the last line).
+# The run does not end before MUT_TIMEOUT (KILLED by timeout, 30 minutes).
+# Gaps of the test, not in the list (all survive). The vectors have no frame at the limit of a rule.
+# interlace_halving_limit and ntsc_line_limit are in the list since the directed frames of pcrtc_vectors (K47).
+#  - width_limit_2049 and height_limit_2049 (the limit of 2048 is 2049). No frame has a width or a height of 2049.
+#  - merge_needs_no_mmod (the merge also happens with MMOD = 0). No frame has all merge conditions except MMOD.

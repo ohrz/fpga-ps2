@@ -1,0 +1,158 @@
+# Mutations of gs_texfn.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the rules of K45 in KNOWLEDGE.md.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation ct24_aem_ignored
+<<<<
+        if i_aem = '1' and rgb = x"000000" then
+====
+        if false then
+>>>>
+
+mutation ct16_alpha_bit15_ignored
+<<<<
+    if c(15) = '1' then
+      a := ta1;
+====
+    if false then
+      a := ta1;
+>>>>
+
+mutation t4_nibble_select_swapped
+<<<<
+      if i_nibble = '1' then
+        nib := bt(7 downto 4);
+====
+      if i_nibble = '0' then
+        nib := bt(7 downto 4);
+>>>>
+
+mutation t4hh_wrong_nibble
+<<<<
+        idx        := "0000" & i_word(31 downto 28);
+====
+        idx        := "0000" & i_word(27 downto 24);
+>>>>
+
+mutation t4hl_wrong_nibble
+<<<<
+        idx        := "0000" & i_word(27 downto 24);
+====
+        idx        := "0000" & i_word(31 downto 28);
+>>>>
+
+mutation t8_byte_select_wrong
+<<<<
+        when "10"   => bt := i_word(23 downto 16);
+====
+        when "10"   => bt := i_word(15 downto 8);
+>>>>
+
+mutation clut_entry_cpsm1_uses_ta0
+<<<<
+      c.cl32     := '1' when i_cpsm = "0000" or i_cpsm = "0001" else '0';
+====
+      c.cl32     := '1' when i_cpsm = "0000" else '0';
+>>>>
+
+mutation clut_16bit_entry_not_expanded
+<<<<
+          s3_tex <= expand16(i_lk_data(15 downto 0), s2.ta0, s2.aem, s2.ta1);
+====
+          s3_tex <= x"00" & i_lk_data(15 downto 0) & x"00";
+>>>>
+
+mutation decal_tcc_ignored
+<<<<
+        when "01" =>                                   -- DECAL
+          if s3.tcc = '1' then
+====
+        when "01" =>                                   -- DECAL
+          if true then
+>>>>
+
+mutation highlight_alpha_no_add
+<<<<
+            a := clamp255(resize(ta, 11) + va11);
+====
+            a := ta;
+>>>>
+
+mutation modulate_no_clamp
+<<<<
+          if sr(16 downto 15) /= "00" then r := x"FF"; else r := sr(14 downto 7); end if;
+====
+          r := sr(14 downto 7);
+>>>>
+
+mutation modulate_shift_6
+<<<<
+          if sg(16 downto 15) /= "00" then g := x"FF"; else g := sg(14 downto 7); end if;
+====
+          if sg(16 downto 15) /= "00" then g := x"FF"; else g := sg(13 downto 6); end if;
+>>>>
+
+mutation modulate_tcc_ignored
+<<<<
+          if s3.tcc = '1' then
+            a := clamp255(resize(sa(15 downto 7), 11));
+====
+          if true then
+            a := clamp255(resize(sa(15 downto 7), 11));
+>>>>
+
+mutation highlight2_alpha_is_sum
+<<<<
+        when others =>                                 -- HIGHLIGHT2
+          if s3.tcc = '1' then
+            a := ta;
+====
+        when others =>                                 -- HIGHLIGHT2
+          if s3.tcc = '1' then
+            a := clamp255(resize(ta, 11) + va11);
+>>>>
+
+mutation highlight_vertex_alpha_not_added
+<<<<
+        s3_add <= resize(unsigned(s2.va) & "0000000", 17);
+====
+        s3_add <= (others => '0');
+>>>>
+
+mutation highlight2_without_vertex_alpha_add
+<<<<
+      if s2.tfx(1) = '1' then
+====
+      if s2.tfx = "10" then
+>>>>
+
+mutation multiple_3_replaced_by_1
+<<<<
+        when others => pp := v3;
+====
+        when others => pp := resize(v, 10);
+>>>>
+
+mutation multiple_3_blue_wrong
+<<<<
+      s3_v3b <= resize(unsigned(s2.vb), 10) + resize(unsigned(s2.vb & '0'), 10);
+====
+      s3_v3b <= resize(unsigned(s2.vb), 10) + resize(unsigned(s2.vb & '0'), 10) - 1;
+>>>>
+
+mutation modulate_alpha_not_multiplied
+<<<<
+            a := clamp255(resize(sa(15 downto 7), 11));
+====
+            a := ta;
+>>>>
+
+mutation ct16_aem_zero_test_wrong
+<<<<
+    elsif aem = '1' and c(14 downto 0) = (14 downto 0 => '0') then
+====
+    elsif aem = '1' and c(13 downto 0) = (13 downto 0 => '0') then
+>>>>
+
+# Equivalent, not in the list: T8H index from another bit range (K45). The CLUT index of PSMT8H uses
+# the byte 3 of the word. No other byte of the word reaches the index.

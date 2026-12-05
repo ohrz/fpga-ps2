@@ -1,0 +1,53 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): xilinx-hdmi-tx, the fbdev of xlnx-drm follows connect and disconnect.
+
+Patch 0003 passed only the first connect to the fbdev (deferred setup). When the sink goes, the TX core stops the
+stream ("VID Bridge Unlocked"; keeping the TX reference clock buffer on does not change that and broke the
+reconnect, tested 2026-11-07); the frame buffer read of the still active CRTC then gives no vblank (xilinx_framebuffer
+interrupt 60/s -> 0) and every later flip waited 10 s for flip_done: the shutdown of xlnx-drm (kernel patch 0005,
+drm_atomic_helper_shutdown) took 3 x 10 s with the lab's HDMI capture stopped. The work item now calls
+drm_fb_helper_hotplug_event for both directions: on disconnect fbdev finds no output and disables the CRTC
+(xlnx_pl_disp atomic_disable completes the event at once), on connect it sets the mode again (patch 0004 covers
+the unchanged reference clock).
+
+Applied by build-hdmi-modules.sh after 0004.
+
+--- a/hdmi/xilinx_drm_hdmi.c	2026-11-07 12:58:45.141779132 +0100
++++ b/hdmi/xilinx_drm_hdmi.c	2026-11-07 12:59:14.810846033 +0100
+@@ -187,7 +187,7 @@
+ 	/* delayed work to drive HDCP poll */
+ 	struct delayed_work delayed_work_hdcp_poll;
+ 	int hdcp_auth_counter;
+-	/* finishes a deferred fbdev setup on connect, outside the interrupt thread */
++	/* passes connect/disconnect to the fbdev of xlnx-drm, outside the interrupt thread */
+ 	struct work_struct hotplug_work;
+ 
+ 	bool teardown;
+@@ -638,7 +638,13 @@
+ 	struct xlnx_drm_hdmi *xhdmi = container_of(work, struct xlnx_drm_hdmi, hotplug_work);
+ 	struct drm_device *drm = xhdmi->connector.dev;
+ 
+-	if (drm && drm->fb_helper && READ_ONCE(drm->fb_helper->deferred_setup))
++	/*
++	 * Both directions, not only the deferred setup: the TX stream stops when the sink goes ("VID Bridge
++	 * Unlocked"), the frame buffer read of a still active CRTC then gives no vblank and every later flip
++	 * (fbdev, the shutdown of xlnx-drm) waited 10 s for flip_done. On disconnect fbdev now finds no output and
++	 * disables the CRTC (atomic_disable completes the event at once), on connect it sets the mode again.
++	 */
++	if (drm && drm->fb_helper)
+ 		drm_fb_helper_hotplug_event(drm->fb_helper);
+ }
+ 
+@@ -712,11 +718,10 @@
+ 		drm_sysfs_hotplug_event(xhdmi->connector.dev);
+ 		//drm_kms_helper_hotplug_event(xhdmi->drm_dev);
+ 		/*
+-		 * Deferred fbdev setup (xlnx_drm_hdmi_hotplug_work) from a work item: process context, and not in
++		 * fbdev hot-plug (xlnx_drm_hdmi_hotplug_work) from a work item: process context, and not in
+ 		 * this interrupt thread, whose stream-up handling the fbdev modeset waits for.
+ 		 */
+-		if (xhdmi->cable_connected)
+-			schedule_work(&xhdmi->hotplug_work);
++		schedule_work(&xhdmi->hotplug_work);
+ 		dev_dbg(xhdmi->dev,"Hotplug event sent to user space, Connect = %d", xhdmi->connector.status);
+ 	} else {
+ 		printk(KERN_WARNING "Not sending HOTPLUG event because "

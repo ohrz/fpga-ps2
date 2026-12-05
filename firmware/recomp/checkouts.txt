@@ -1,0 +1,18 @@
+# External sources of fpga-ps2. The script firmware/recomp/scripts/checkout.sh clones each
+# source into _Checkouts/<name> and checks out the pinned commit (make checkouts).
+# The external sources of the base system (kernel, boot firmware, HDMI drivers) are in
+# firmware/common/checkouts.txt. The flows clone them into _Checkouts/ when they need them.
+#
+#   name  url  branch  rev  options
+#
+#   rev      the commit that the script checks out (detached)
+#   options  - (no options), or upstream=<url>: the original repository of a fork
+#
+# To move a pin: commit and push the change in the source repository, then write the new commit here.
+#
+# ps2-native-recomp: fork of the PS2 recompiler and runtime (MIT, PLAN D10, D12)
+ps2-native-recomp   https://github.com/ohrz/ps2-native-recomp.git                      main   b4bbb8210f7259530fe425e48fb14962cbdc35a9   upstream=https://github.com/exoteric33/ps2-native-recomp
+# ASD-STE100: rule engine of the documentation check (ste-check.mjs in make test, MIT, PLAN D5 and O2, read only)
+ASD-STE100          https://github.com/JAICHANGPARK/ASD-STE100.git                     main   384d7d568da6f55ee379e429f9b4e1b0bd603536   -
+# gsKit: sources of the gsKit examples for FLOW=recomp make homebrew (AFL-2.0, tag v1.5.1, read only)
+gsKit               https://github.com/ps2dev/gsKit.git                                master 8ef73d05f022d14b3ded7c70cba670fe333ed61a   -

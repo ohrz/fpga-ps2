@@ -1,0 +1,124 @@
+# Mutations of gs_xfer.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K35 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation nibble_order
+<<<<
+          when 4      => value(3 downto 0)  := buf(3 downto 0);
+====
+          when 4      => value(3 downto 0)  := buf(7 downto 4);
+>>>>
+
+mutation ct24_mask
+<<<<
+            mask := "00111111";
+====
+            mask := "11111111";
+>>>>
+
+mutation rrh_zero_no_row
+<<<<
+            if ('0' & y) + 1 >= ('0' & rrh) then
+====
+            if ('0' & y) + 1 >= ('0' & rrh) and rrh /= 0 then
+>>>>
+
+mutation no_drain_before_start
+<<<<
+      if pending = '1' and can_emit = '0' then
+====
+      if pending = '1' then
+>>>>
+
+mutation rrw_zero_writes
+<<<<
+        if rrw /= 0 then
+====
+        if true then
+>>>>
+
+mutation t8_one_nibble_mask
+<<<<
+          mask(2 * lane + 1) := '1';
+          mask(2 * lane)     := '1';
+====
+          mask(2 * lane) := '1';
+>>>>
+
+mutation nibble_select_inverted
+<<<<
+          if g_nibble = '1' then
+            mask(2 * lane + 1) := '1';
+====
+          if g_nibble = '0' then
+            mask(2 * lane + 1) := '1';
+>>>>
+
+mutation dsay_field
+<<<<
+unsigned(i_trxpos(58 downto 48));
+====
+unsigned(i_trxpos(57 downto 47));
+>>>>
+
+mutation rrh_field
+<<<<
+unsigned(i_trxreg(43 downto 32));
+====
+unsigned(i_trxreg(42 downto 31));
+>>>>
+
+mutation halfword_mask_swapped
+<<<<
+            mask := "11110000";
+          else
+            mask := "00001111";
+====
+            mask := "00001111";
+          else
+            mask := "11110000";
+>>>>
+
+mutation half_flag_inverted
+<<<<
+            if i_img_half = '1' then
+              nbuf(4 * k + 63 downto 4 * k) := i_img_data(63 downto 0);
+====
+            if i_img_half = '0' then
+              nbuf(4 * k + 63 downto 4 * k) := i_img_data(63 downto 0);
+>>>>
+
+mutation z24_is_32_bit
+<<<<
+      when PSMCT24 | PSMZ24                     => return 24;
+====
+      when PSMCT24                              => return 24;
+>>>>
+
+mutation z24_keeps_no_byte3
+<<<<
+        if pend_psm = PSMCT24 or pend_psm = PSMZ24 then
+====
+        if pend_psm = PSMCT24 then
+>>>>
+
+mutation buffer_room_for_quadword
+<<<<
+(active = '0' or rest <= BUF_BITS - 128) else '0';
+====
+(active = '0' or rest <= BUF_BITS - 120) else '0';
+>>>>
+
+mutation x_wraps_at_row_end
+<<<<
+          if ('0' & x) + 1 >= ('0' & rrw) then
+====
+          if ('0' & x) + 1 > ('0' & rrw) then
+>>>>
+
+mutation trxdir_one_bit
+<<<<
+        if i_trxdir = "00" then
+====
+        if i_trxdir(0) = '0' then
+>>>>

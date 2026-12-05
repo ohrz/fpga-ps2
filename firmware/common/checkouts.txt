@@ -1,0 +1,18 @@
+# External sources of the base system, cloned into _Checkouts/<name> by firmware/common/scripts/checkout.sh
+# (every flow's "make setup" and the build scripts use it; firmware/common/checkouts.mk reads this
+# table for the Makefiles).  One line per source:
+#
+#   name  url  branch  rev  options
+#
+#   branch   branch to clone (- = the repository's default branch); $VIVADO_VER is replaced by the
+#            Vivado version (release branches of the Xilinx repositories)
+#   rev      commit or tag checked out (detached) and verified; - = the tip of the branch (the
+#            checkout must then be at origin/<branch>, checkout.sh --check tells how to switch)
+#   options  shallow (--depth 1: release branches and tags only), submodules (--recursive), or -
+#
+# Used by: soc-prebuilt-firmware, vivado-library (FLOW=boot, FLOW=vivado), device-tree-xlnx
+# (zcu106 build-hdmi-dtb.sh), hdmi-modules (build-hdmi-modules.sh).
+soc-prebuilt-firmware         https://github.com/Xilinx/soc-prebuilt-firmware                  xlnx_rel_v$VIVADO_VER  -                                         shallow
+device-tree-xlnx              https://github.com/Xilinx/device-tree-xlnx.git                   xlnx_rel_v$VIVADO_VER  -                                         -
+vivado-library                https://github.com/Digilent/vivado-library.git                   master                 -                                         -
+hdmi-modules                  https://github.com/Xilinx/hdmi-modules                           xlnx_rel_v2025.2       439e63ae4e75bfa3021bfad4c93291b70868470b  -

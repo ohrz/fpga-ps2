@@ -1,0 +1,340 @@
+# Mutations of gs_memarb.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: K57 in KNOWLEDGE.md (arbiter, stage register, tag FIFO, starvation limit, flush).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation stage_overwritten_without_ready
+<<<<
+    go := (not s_valid or i_m_ready);
+====
+    go := '1';
+>>>>
+
+mutation no_grant_during_flush_removed
+<<<<
+    if fl_state /= F_IDLE then
+      go := '0';
+    end if;
+====
+>>>>
+
+mutation read_not_blocked_by_full_tag_fifo
+<<<<
+      if i_we(i) = '0' and tag_cnt >= TAG_DEPTH then
+====
+      if i_we(i) = '0' and tag_cnt > TAG_DEPTH then
+>>>>
+
+mutation write_blocked_by_full_tag_fifo
+<<<<
+      if i_we(i) = '0' and tag_cnt >= TAG_DEPTH then
+====
+      if i_we(i) = '1' and tag_cnt >= TAG_DEPTH then
+>>>>
+
+mutation starved_client_never_gets_priority
+<<<<
+        if wait_c(i) >= STARVE_LIMIT and not found_p then
+====
+        if wait_c(i) > STARVE_LIMIT and not found_p then
+>>>>
+
+mutation stage_address_of_client_0
+<<<<
+        s_addr  <= i_addr(20 * win + 19 downto 20 * win);
+====
+        s_addr  <= i_addr(19 downto 0);
+>>>>
+
+mutation stage_data_of_client_0
+<<<<
+        s_wdata <= i_wdata(32 * win + 31 downto 32 * win);
+====
+        s_wdata <= i_wdata(31 downto 0);
+>>>>
+
+mutation byte_enable_all_ones
+<<<<
+        s_be    <= i_be(4 * win + 3 downto 4 * win);
+====
+        s_be    <= (others => '1');
+>>>>
+
+mutation nibble_mask_all_ones
+<<<<
+        s_nmask <= i_nmask(8 * win + 7 downto 8 * win);
+====
+        s_nmask <= (others => '1');
+>>>>
+
+mutation write_flag_of_client_0
+<<<<
+        s_we    <= i_we(win);
+====
+        s_we    <= i_we(0);
+>>>>
+
+mutation write_pushes_tag
+<<<<
+        push    := i_we(win) = '0';
+====
+        push    := true;
+>>>>
+
+mutation tag_not_stored
+<<<<
+          tag_mem(tag_wr) <= win;
+====
+          tag_mem(tag_wr) <= 0;
+>>>>
+
+mutation response_to_granted_client
+<<<<
+          rsp_v(tag_mem(tag_rd)) <= '1';
+====
+          rsp_v(win) <= '1';
+>>>>
+
+mutation tag_read_pointer_not_advanced
+<<<<
+          if tag_rd = TAG_DEPTH - 1 then tag_rd <= 0; else tag_rd <= tag_rd + 1; end if;
+====
+          null;
+>>>>
+
+mutation flush_does_not_wait_for_reads
+<<<<
+          if tag_cnt = 0 and s_valid = '0' then
+====
+          if s_valid = '0' then
+>>>>
+
+mutation flush_does_not_wait_for_stage
+<<<<
+          if tag_cnt = 0 and s_valid = '0' then
+====
+          if tag_cnt = 0 then
+>>>>
+
+mutation flush_request_in_wait_lost
+<<<<
+        when F_WAIT =>
+          if i_flush = '1' then
+            fl_again <= '1';
+          end if;
+====
+        when F_WAIT =>
+          null;
+>>>>
+
+mutation flush_again_not_cleared
+<<<<
+            fl_done  <= '1';
+            fl_again <= '0';
+====
+            fl_done  <= '1';
+>>>>
+
+mutation flush_done_not_forwarded
+<<<<
+            fl_done  <= '1';
+            fl_again <= '0';
+====
+            fl_again <= '0';
+>>>>
+
+mutation flush_busy_only_in_run
+<<<<
+  o_flush_busy <= '1' when fl_state /= F_IDLE else '0';
+====
+  o_flush_busy <= '1' when fl_state = F_RUN else '0';
+>>>>
+
+mutation count_of_waits_without_go
+<<<<
+        elsif elig_v(i) = '1' and wait_c(i) < STARVE_LIMIT then
+====
+        elsif i_valid(i) = '1' and wait_c(i) < STARVE_LIMIT then
+>>>>
+
+mutation highest_number_wins
+<<<<
+        if not found then
+          found := true;
+          w_n := i;
+        end if;
+====
+        found := true;
+        w_n := i;
+>>>>
+
+mutation highest_starved_client_wins
+<<<<
+        if wait_c(i) >= STARVE_LIMIT and not found_p then
+====
+        if wait_c(i) >= STARVE_LIMIT then
+>>>>
+
+mutation stage_empty_only
+<<<<
+    go := (not s_valid or i_m_ready);
+====
+    go := not s_valid;
+>>>>
+
+mutation flush_request_in_run_lost
+<<<<
+        when F_RUN =>
+          if i_flush = '1' then
+            fl_again <= '1';
+          end if;
+====
+        when F_RUN =>
+          null;
+>>>>
+
+mutation flush_request_at_done_lost
+<<<<
+            if fl_again = '1' or i_flush = '1' then
+====
+            if fl_again = '1' then
+>>>>
+
+mutation spurious_response_not_flagged
+<<<<
+          err_r <= '1';
+====
+          null;
+>>>>
+
+mutation reset_keeps_stage_valid
+<<<<
+        s_valid  <= '0';
+====
+        null;
+>>>>
+
+mutation reset_keeps_tag_wr
+<<<<
+        tag_wr   <= 0;
+====
+        null;
+>>>>
+
+mutation reset_keeps_tag_rd
+<<<<
+        tag_rd   <= 0;
+====
+        null;
+>>>>
+
+mutation reset_keeps_tag_count
+<<<<
+        tag_cnt  <= 0;
+====
+        null;
+>>>>
+
+mutation reset_keeps_wait_counters
+<<<<
+        wait_c   <= (others => 0);
+====
+        null;
+>>>>
+
+mutation reset_keeps_flush_state
+<<<<
+        wait_c   <= (others => 0);
+        fl_state <= F_IDLE;
+====
+        wait_c   <= (others => 0);
+>>>>
+
+mutation reset_keeps_flush_again
+<<<<
+        fl_state <= F_IDLE;
+        fl_again <= '0';
+        fl_pulse <= '0';
+====
+        fl_state <= F_IDLE;
+        fl_pulse <= '0';
+>>>>
+
+mutation reset_keeps_flush_pulse
+<<<<
+        fl_again <= '0';
+        fl_pulse <= '0';
+        fl_done  <= '0';
+====
+        fl_again <= '0';
+        fl_done  <= '0';
+>>>>
+
+mutation reset_keeps_flush_done
+<<<<
+        fl_pulse <= '0';
+        fl_done  <= '0';
+        rsp_v    <= (others => '0');
+====
+        fl_pulse <= '0';
+        rsp_v    <= (others => '0');
+>>>>
+
+mutation reset_keeps_response
+<<<<
+        rsp_v    <= (others => '0');
+        err_r    <= '0';
+====
+        err_r    <= '0';
+>>>>
+
+mutation reset_keeps_error
+<<<<
+        err_r    <= '0';
+====
+        null;
+>>>>
+
+mutation err_clear_ignored
+<<<<
+      if i_err_clr = '1' then
+        err_r <= '0';
+      end if;
+====
+      if i_err_clr = '1' then
+        null;
+      end if;
+>>>>
+
+mutation err_clear_polarity
+<<<<
+      if i_err_clr = '1' then
+        err_r <= '0';
+====
+      if i_err_clr = '0' then
+        err_r <= '0';
+>>>>
+
+mutation err_clear_wins_over_set
+<<<<
+        if tag_cnt = 0 then
+          err_r <= '1';
+====
+        if tag_cnt = 0 then
+          err_r <= not i_err_clr;
+>>>>
+
+# Survivors, not in the list. First run: 21 of 31 killed, 10 survived.
+# Second state (2026-11-08): the testbench has a phase D with directed tests (client ports from the testbench):
+# the order of the grants (also with a model of the priority rule), the wait of a starved client (exactly
+# STARVE_LIMIT grants), a flush request in the state F_RUN and in the clock of the flush done, one request in
+# each clock, a response without a read, and a reset in the middle (read in the stage, tag pointers, wait counters,
+# flush state, second flush request, and the clock of a flush pulse, a flush done and a response). The tests of
+# the reset, the throughput and the response without a read need USE_MODEL = true (the model has the controls).
+# All 10 first survivors and 7 more mutations are KILLED and are in the list. No survivor is left.
+#
+# Third state (2026-11-08): the unit has the input i_err_clr (W1C of MEM_STATUS bit 1 in gs_regs, K58). A pulse clears
+# o_err, a response without a read in the same clock wins. The testbench (USE_MODEL = true) has directed tests in D7:
+# clear, clear with several clocks, a new error after the clear, a response in the clock of the clear (o_err before
+# 1 and 0) and a clear one clock after the response. A clear pulse every 37 clocks in the random phases must change
+# nothing. D10 waits until the stage register is empty (a random READY of D9 left a request in some runs).
+# 3 new mutations (clear ignored, wrong polarity, clear wins over the set) are KILLED. The list has 41 mutations.

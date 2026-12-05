@@ -1,0 +1,312 @@
+# Mutations of gs_tri_stq.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Source: the float steps of raster.cpp (triangle, lerp3, shade), K43. The unit uses the fp32 units.
+# The edge values use the float rule of K48a (fp32_mul and fp32_add), thus the unit has no box limit.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation area_not_injected
+<<<<
+      vA <= i_valid or s1;
+====
+      vA <= i_valid;
+>>>>
+
+mutation area_x_from_vertex_1
+<<<<
+        px := resize(r_kx(0), 19);
+====
+        px := resize(r_kx(1), 19);
+>>>>
+
+mutation area_y_from_vertex_2
+<<<<
+        py := resize(r_ky(0), 19);
+====
+        py := resize(r_ky(2), 19);
+>>>>
+
+mutation area_tag_ignored
+<<<<
+  fe_ov <= e_ov and not t_e(0);
+====
+  fe_ov <= e_ov;
+>>>>
+
+mutation area_go_without_tag
+<<<<
+  a_go  <= e_ov and t_e(0);
+====
+  a_go  <= e_ov;
+>>>>
+
+mutation area_tag_delay_one_short
+<<<<
+    generic map (W => 1, N => FP32_MUL_LATENCY + FP32_ADD_LATENCY)
+====
+    generic map (W => 1, N => FP32_MUL_LATENCY + FP32_ADD_LATENCY - 1)
+>>>>
+
+mutation setup_not_counted
+<<<<
+        n := n + 1;
+====
+        n := n;
+>>>>
+
+mutation ready_after_first_setup
+<<<<
+        n := n - 1;
+        if n = 0 then
+====
+        n := n - 1;
+        if n < 63 then
+>>>>
+
+mutation inverse_is_area
+<<<<
+    port map (clk => clk, i_valid => a_go, i_a => F_ONE, i_b => fe0,
+====
+    port map (clk => clk, i_valid => a_go, i_a => fe0, i_b => F_ONE,
+>>>>
+
+mutation pixel_x_from_y
+<<<<
+        px := shift_left(signed(resize(unsigned(i_x), 19)), 4);
+====
+        px := shift_left(signed(resize(unsigned(i_y), 19)), 4);
+>>>>
+
+mutation pixel_y_scale_8
+<<<<
+        py := shift_left(signed(resize(unsigned(i_y), 19)), 4);
+====
+        py := shift_left(signed(resize(unsigned(i_y), 19)), 3);
+>>>>
+
+mutation difference_x_sign_lost
+<<<<
+        sx(k)  <= d2x(k)(18);
+====
+        sx(k)  <= '0';
+>>>>
+
+mutation difference_y_sign_lost
+<<<<
+        sy(k)  <= d2y(k)(18);
+====
+        sy(k)  <= '0';
+>>>>
+
+mutation difference_x_size_16_bits
+<<<<
+        mx(k)  <= resize(unsigned(abs(d2x(k))), 18);
+====
+        mx(k)  <= resize(resize(unsigned(abs(d2x(k))), 16), 18);
+>>>>
+
+mutation difference_y_size_16_bits
+<<<<
+        my(k)  <= resize(unsigned(abs(d2y(k))), 18);
+====
+        my(k)  <= resize(resize(unsigned(abs(d2y(k))), 16), 18);
+>>>>
+
+mutation float_of_size_top_bits_ignored
+<<<<
+    for k in 0 to 17 loop
+====
+    for k in 0 to 15 loop
+>>>>
+
+mutation float_of_size_mantissa_shift
+<<<<
+    return sg & std_logic_vector(to_unsigned(127 + p, 8)) & std_logic_vector(m(22 downto 0));
+====
+    return sg & std_logic_vector(to_unsigned(127 + p, 8)) & std_logic_vector(m(21 downto 0)) & '0';
+>>>>
+
+mutation edge_product_wrong_factor
+<<<<
+    port map (clk => clk, i_valid => vC, i_a => fdx(1), i_b => fdy(2), o_valid => m_ov, o_res => m4(0));
+====
+    port map (clk => clk, i_valid => vC, i_a => fdx(1), i_b => fdy(1), o_valid => m_ov, o_res => m4(0));
+>>>>
+
+mutation edge_product_3_wrong_factor
+<<<<
+    port map (clk => clk, i_valid => vC, i_a => fdx(0), i_b => fdy(2), o_valid => open, o_res => m4(3));
+====
+    port map (clk => clk, i_valid => vC, i_a => fdx(1), i_b => fdy(2), o_valid => open, o_res => m4(3));
+>>>>
+
+mutation edge_0_sign
+<<<<
+    port map (clk => clk, i_valid => m_ov, i_a => m4(0), i_b => m4(1), i_sub => '1', o_valid => e_ov, o_res => fe0);
+====
+    port map (clk => clk, i_valid => m_ov, i_a => m4(1), i_b => m4(0), i_sub => '1', o_valid => e_ov, o_res => fe0);
+>>>>
+
+mutation edge_1_sign
+<<<<
+    port map (clk => clk, i_valid => m_ov, i_a => m4(2), i_b => m4(3), i_sub => '1', o_valid => open, o_res => fe1);
+====
+    port map (clk => clk, i_valid => m_ov, i_a => m4(3), i_b => m4(2), i_sub => '1', o_valid => open, o_res => fe1);
+>>>>
+
+mutation edge_1_is_sum
+<<<<
+    port map (clk => clk, i_valid => m_ov, i_a => m4(2), i_b => m4(3), i_sub => '1', o_valid => open, o_res => fe1);
+====
+    port map (clk => clk, i_valid => m_ov, i_a => m4(2), i_b => m4(3), i_sub => '0', o_valid => open, o_res => fe1);
+>>>>
+
+mutation offset_y_from_x
+<<<<
+        r_ky(0) <= rel(i_xy0(31 downto 16), i_xyoffset(47 downto 32));
+====
+        r_ky(0) <= rel(i_xy0(31 downto 16), i_xyoffset(15 downto 0));
+>>>>
+
+mutation weight_0_uses_one
+<<<<
+    port map (clk => clk, i_valid => fe_ov, i_a => fe0, i_b => inv_a, o_valid => w_ov, o_res => w0);
+====
+    port map (clk => clk, i_valid => fe_ov, i_a => fe0, i_b => F_ONE, o_valid => w_ov, o_res => w0);
+>>>>
+
+mutation weight_2_first_step_is_sum
+<<<<
+    port map (clk => clk, i_valid => w_ov, i_a => F_ONE, i_b => w0, i_sub => '1',
+====
+    port map (clk => clk, i_valid => w_ov, i_a => F_ONE, i_b => w0, i_sub => '0',
+>>>>
+
+mutation weight_2_second_step_is_sum
+<<<<
+    port map (clk => clk, i_valid => t1_ov, i_a => t1, i_b => w1_d, i_sub => '1',
+====
+    port map (clk => clk, i_valid => t1_ov, i_a => t1, i_b => w1_d, i_sub => '0',
+>>>>
+
+mutation weight_1_delay_one_short
+<<<<
+  u_w1d : entity work.stq_dly
+    generic map (W => 32, N => FP32_ADD_LATENCY)
+====
+  u_w1d : entity work.stq_dly
+    generic map (W => 32, N => FP32_ADD_LATENCY - 1)
+>>>>
+
+mutation product_2_uses_vertex_1
+<<<<
+i_valid => w2_ov, i_a => r_s(2), i_b => w2,
+====
+i_valid => w2_ov, i_a => r_s(1), i_b => w2,
+>>>>
+
+mutation product_t_uses_s
+<<<<
+i_valid => w_ov, i_a => r_t(0), i_b => w0,
+====
+i_valid => w_ov, i_a => r_s(0), i_b => w0,
+>>>>
+
+mutation product_q_uses_vertex_1
+<<<<
+i_valid => w_ov, i_a => r_q(0), i_b => w0,
+====
+i_valid => w_ov, i_a => r_q(1), i_b => w0,
+>>>>
+
+mutation first_sum_is_difference
+<<<<
+i_valid => pq01_ov, i_a => p0s, i_b => p1s, i_sub => '0',
+====
+i_valid => pq01_ov, i_a => p0s, i_b => p1s, i_sub => '1',
+>>>>
+
+mutation first_sum_delay_one_short
+<<<<
+  u_d01s : entity work.stq_dly generic map (W => 32, N => FP32_ADD_LATENCY)
+====
+  u_d01s : entity work.stq_dly generic map (W => 32, N => FP32_ADD_LATENCY - 1)
+>>>>
+
+mutation total_is_difference
+<<<<
+i_valid => p2_ov, i_a => ps01_d, i_b => p2s, i_sub => '0',
+====
+i_valid => p2_ov, i_a => ps01_d, i_b => p2s, i_sub => '1',
+>>>>
+
+mutation q_zero_not_replaced
+<<<<
+      if fp32_is_zero(tot_q) then
+        q_eff <= F_ONE;
+      else
+        q_eff <= tot_q;
+      end if;
+====
+      q_eff <= tot_q;
+>>>>
+
+mutation floor_is_truncation
+<<<<
+i_valid => tot_ov, i_a => tot_s, i_floor => '1',
+====
+i_valid => tot_ov, i_a => tot_s, i_floor => '0',
+>>>>
+
+mutation floor_delay_one_short
+<<<<
+  u_dfs : entity work.stq_dly generic map (W => 16, N => FP32_DIV_LATENCY + 1 - FP32_TO_INT_LATENCY)
+====
+  u_dfs : entity work.stq_dly generic map (W => 16, N => FP32_DIV_LATENCY - FP32_TO_INT_LATENCY)
+>>>>
+
+mutation float_s_delay_one_short
+<<<<
+  u_dsf : entity work.stq_dly generic map (W => 32, N => FP32_DIV_LATENCY + 1)
+====
+  u_dsf : entity work.stq_dly generic map (W => 32, N => FP32_DIV_LATENCY)
+>>>>
+
+mutation float_s_t_swapped
+<<<<
+          osf <= sf_d;
+          otf <= tf_d;
+====
+          osf <= tf_d;
+          otf <= sf_d;
+>>>>
+
+mutation floor_u_from_t
+<<<<
+          ou  <= ti_u_d(15 downto 0);
+====
+          ou  <= ti_v_d(15 downto 0);
+>>>>
+
+mutation stq_s_from_t
+<<<<
+          os  <= dv_s;
+====
+          os  <= dv_t;
+>>>>
+
+mutation fst_v_field_wrong
+<<<<
+          r_s(0) <= f_u14(i_uv0(13 downto 0));  r_t(0) <= f_u14(i_uv0(29 downto 16));
+====
+          r_s(0) <= f_u14(i_uv0(13 downto 0));  r_t(0) <= f_u14(i_uv0(28 downto 15));
+>>>>
+
+# Equivalent, not in the list (an argument, not a proof):
+#  - the value of r_q in the FST mode (the FST mode does not use q).
+#  - the area 0 (inv_a = 0, flags a_zero and z_d): the CPU GS draws no pixel, the vectors have no such triangle. The extra
+#    start pulses of the testbench can have the area 0, but they have no pixel.
+#  - the exponent bias of f_sm18 (127 + p changed to 128 + p, or any other power of two for all differences): the
+#    products, e0, e1 and the area change by the same power of two, thus w0 = e0 x inv and w1 do not change.
+#  - the loop of f_sm18 to 16 in place of 17, and the sign bit 17 of d2x or d2y in place of 18: the size of a
+#    difference is at most 131070 (two 17-bit positions), thus bit 17 of the size is always 0.
+# The vectors: the 600 triangles of make sim (box of 170 pixels or less) and the 600 triangles of the big boxes
+# (tri_stq_vectors with BIG = 1, box of 180 to 4095 pixels), in one file (tri_stq_mut_vectors.txt).

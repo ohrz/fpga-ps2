@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Title   : Device tree overlay of zcu106_hdmi_gs without the HDMI input
+ * File    : zcu106-hdmi-gs-norx.dtso
+ * Author  : Konstantin Schmidt (mr_pleasant@gmx.de)
+ * Company : OHRZ
+ * Created : 2026-11-13
+ * License : MIT
+ *
+ * Description:
+ * The block design of zcu106_hdmi_gs with GS_NO_RX 1 has no hdmi_rx
+ * (0xA0010000) and no frmbuf_wr (0xA0040000) (section 6 of
+ * zcu106_hdmi_gs.tcl, PLAN_PERFORMANCE candidate H). The script
+ * firmware/recomp/scripts/build-gs-dtb.sh applies this overlay with
+ * GS_NO_RX 1. The DTB must agree with the bitstream: a driver that reads a
+ * register of a missing AXI slave stops the kernel with an external abort.
+ * The overlay disables the two nodes and the capture pipeline that uses
+ * them. The HDMI PHY keeps its receive lanes (the PHY is not changed).
+ *
+ * Copyright (c) 2026 by OHRZ
+ */
+
+/dts-v1/;
+/plugin/;
+
+&hdmi_rx {
+	status = "disabled";
+};
+
+&frmbuf_wr {
+	status = "disabled";
+};
+
+&{/vcap_hdmi_rx} {
+	status = "disabled";
+};

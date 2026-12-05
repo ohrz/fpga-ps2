@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: MIT
+/*
+ * Title   : Device tree overlay of the FPGA GS for the design zcu106_hdmi_gs
+ * File    : zcu106-hdmi-gs.dtso
+ * Author  : Konstantin Schmidt (mr_pleasant@gmx.de)
+ * Company : OHRZ
+ * Created : 2026-11-08
+ *
+ * Description:
+ * The design zcu106_hdmi_gs is the HDMI design of the base system plus the FPGA GS
+ * (firmware/targets/zcu106/scripts/2025.2/zcu106_hdmi_gs.tcl). The HDMI nodes
+ * do not change. Thus firmware/recomp/scripts/build-gs-dtb.sh applies this
+ * overlay to system-zcu106-hdmi.dtb of the base system with fdtoverlay. The result
+ * is system-zcu106-hdmi-gs.dtb. The base DTB has __symbols__ (dtc -@), thus
+ * the overlay uses labels of the base DTB (amba_pl, gic).
+ *
+ * Reserved memory (0x70000000, 32 MiB, no-map). The GS gets its memory
+ * address from the generic MEM_BASE_MB (default 1792 = 0x70000000).
+ * The masters of the GS see only the low DDR (0x00000000, 2 GB).
+ *   0x70000000  4 MiB  GS memory (MEM_BASE_MB)
+ *   0x70400000  1 MiB  GIF ring (gsfpga_play --ring, --ring-size 1M)
+ *   0x70500000  3 MiB  not used
+ *   0x70800000  8 MiB  frame buffers (gsfpga_play --fb). gsfpga_play puts
+ *                      buffer 1 directly after buffer 0 (offset W*H*4,
+ *                      0x384000 for 1280x720). A layout with buffer 1 at
+ *                      0x70C00000 also fits (4 MiB for each buffer).
+ *   0x71000000 16 MiB  not used, free for a later use
+ * "no-map" keeps the region out of the kernel linear map. The kernel does
+ * not use it, and the CMA area goes to a different address. User space maps
+ * it with /dev/mem (CONFIG_STRICT_DEVMEM is off in the kernel of the base system).
+ *
+ * GS registers: AXI4-Lite at 0xB0000000 through M_AXI_HPM1_FPD, 64 KB address
+ * window, 4 KiB used (GS_REGS_BLOCK_SIZE in firmware/recomp/hdl/gs/gs_regs.h).
+ * The node has the window size 0x10000 because the address map gives 64 KB.
+ * gsfpga_open_uio with map_size 0 maps the first 4 KiB of map 0.
+ *
+ * GS interrupt: level high on pl_ps_irq0 bit 6 (irq_cat/In6). pl_ps_irq0
+ * bits 0..5 have the GIC SPIs 89..94 in the base DTB (hdmi_phy 89, hdmi_rx 90,
+ * hdmi_tx 91, frmbuf_wr 92, frmbuf_rd 93, hdmi_ctl_iic_ip 94). Thus bit 6 is
+ * SPI 95 (GIC interrupt ID 127). Cell 4 = IRQ_TYPE_LEVEL_HIGH.
+ *
+ * Driver: uio_pdrv_genirq (CONFIG_UIO_PDRV_GENIRQ=m). The kernel command line
+ * must have "uio_pdrv_genirq.of_id=generic-uio" (linux_boot_args_uio of the
+ * uEnv.txt). linux,uio-name gives /sys/class/uio/uioN/name = "gs".
+ *
+ * Copyright (c) 2026 by OHRZ
+ */
+
+/dts-v1/;
+/plugin/;
+
+&{/reserved-memory} {
+	gs_reserved: gs-memory@70000000 {
+		reg = <0x0 0x70000000 0x0 0x02000000>;
+		no-map;
+	};
+};
+
+&amba_pl {
+	gs: gs@b0000000 {
+		compatible = "generic-uio";
+		reg = <0x0 0xb0000000 0x0 0x10000>;
+		interrupt-parent = <&gic>;
+		interrupts = <0 95 4>;
+		linux,uio-name = "gs";
+		memory-region = <&gs_reserved>;
+	};
+};

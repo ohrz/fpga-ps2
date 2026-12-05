@@ -1,0 +1,134 @@
+# Mutations of gif_unpack.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Each mutation is a change that the test must find (K31 in KNOWLEDGE.md).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation no_q_reset_at_tag
+<<<<
+          q        := Q_ONE;
+====
+>>>>
+
+mutation adc_inverted
+<<<<
+                  w0r := x"0C" when adc = '1' else x"04";
+====
+                  w0r := x"0C" when adc = '0' else x"04";
+>>>>
+
+mutation xyz2_adc_inverted
+<<<<
+                  w0r := x"0D" when adc = '1' else x"05";
+====
+                  w0r := x"0D" when adc = '0' else x"05";
+>>>>
+
+mutation q_from_wrong_bits
+<<<<
+                  q   := d(95 downto 64);
+====
+                  q   := d(127 downto 96);
+>>>>
+
+mutation xyz_z_field
+<<<<
+    return d(95 downto 64) & d(47 downto 32) & d(15 downto 0);
+====
+    return d(127 downto 96) & d(47 downto 32) & d(15 downto 0);
+>>>>
+
+mutation xyzf_f_field
+<<<<
+    return d(107 downto 100) & d(91 downto 68)
+====
+    return d(111 downto 104) & d(91 downto 68)
+>>>>
+
+mutation nreg_zero_is_15
+<<<<
+            p.nreg := to_unsigned(16, 5);
+====
+            p.nreg := to_unsigned(15, 5);
+>>>>
+
+mutation pre_ignores_flg
+<<<<
+          if d(46) = '1' and d(59 downto 58) = "00" then
+====
+          if d(46) = '1' then
+>>>>
+
+mutation uv_field
+<<<<
+d(45 downto 32) & "00" & d(13 downto 0);
+====
+d(46 downto 33) & "00" & d(13 downto 0);
+>>>>
+
+mutation nop_writes
+<<<<
+                when x"F" =>                               -- NOP
+                  w0v := '0';
+====
+                when x"F" =>                               -- NOP
+                  w0v := '1';
+>>>>
+
+mutation loop_end_off_by_one
+<<<<
+        if pp.loop_n + 1 >= pp.nloop then
+====
+        if pp.loop_n + 1 > pp.nloop then
+>>>>
+
+mutation reglist_second_write_always
+<<<<
+              advance(p);
+              if p.active = '1' then
+                w1v := '1';
+====
+              advance(p);
+              if true then
+                w1v := '1';
+>>>>
+
+mutation nloop_zero_active
+<<<<
+          if unsigned(d(14 downto 0)) /= 0 then
+====
+          if true then
+>>>>
+
+mutation path_index_fixed
+<<<<
+        idx := to_integer(unsigned(i_path));
+====
+        idx := 0;
+>>>>
+
+mutation ad_register_field
+<<<<
+                  w0r := d(71 downto 64);
+====
+                  w0r := d(75 downto 68);
+>>>>
+
+mutation fog_field
+<<<<
+                  w0d := d(107 downto 100) & (55 downto 0 => '0');
+====
+                  w0d := d(111 downto 104) & (55 downto 0 => '0');
+>>>>
+
+mutation rgbaq_green_blue_swapped
+<<<<
+d(103 downto 96) & d(71 downto 64) & d(39 downto 32)
+====
+d(103 downto 96) & d(39 downto 32) & d(71 downto 64)
+>>>>
+
+mutation reset_ignored
+<<<<
+      if i_reset = '1' then
+====
+      if false then
+>>>>

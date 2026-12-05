@@ -1,0 +1,365 @@
+# Mutations of the bilinear paths of gs_core.vhd. Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# The test is a set of core_random runs with TEX1 MMAG = 1 (FEATURES 16, 31 and 48: 48 uses both contexts).
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation tex1_not_forwarded
+<<<<
+           x"14" | x"15" => tex := '1';
+====
+           x"15" => tex := '1';
+>>>>
+
+mutation tex1_context_2_not_forwarded
+<<<<
+           x"14" | x"15" => tex := '1';
+====
+           x"14" => tex := '1';
+>>>>
+
+mutation mmag_ignored_by_flag_1_again
+<<<<
+  tex_ok_c    <= tme_c and (is_sprite or is_tri);
+====
+  tex_ok_c    <= tme_c and not tex1_mmag(ctx) and (is_sprite or is_tri);
+>>>>
+
+mutation lin_flag_wrong_context
+<<<<
+  lin_c       <= tex1_mmag(ctx);
+====
+  lin_c       <= tex1_mmag(0);
+>>>>
+
+mutation lin_flag_never_latched
+<<<<
+        p_lin  <= lin_c;
+====
+        p_lin  <= '0';
+>>>>
+
+mutation lin_flag_always
+<<<<
+        p_lin  <= lin_c;
+====
+        p_lin  <= tme_c;
+>>>>
+
+mutation triangle_fst_float_uses_integer
+<<<<
+        elsif p_fst = '1' then
+          tq_fifo(tq_wr) <= pi_fifo(pi_rd) & stq_tf & stq_sf;      -- bilinear filter: the floats s and t
+====
+        elsif p_fst = '1' then
+          tq_fifo(tq_wr) <= pi_fifo(pi_rd) & (x"0000" & stq_v) & (x"0000" & stq_u);
+>>>>
+
+mutation triangle_fst_float_s_t_swapped
+<<<<
+          tq_fifo(tq_wr) <= pi_fifo(pi_rd) & stq_tf & stq_sf;      -- bilinear filter: the floats s and t
+====
+          tq_fifo(tq_wr) <= pi_fifo(pi_rd) & stq_sf & stq_tf;      -- bilinear filter: the floats s and t
+>>>>
+
+mutation triangle_fst_float_not_used_for_linear
+<<<<
+        if p_fst = '1' and p_lin = '0' then
+          tq_fifo(tq_wr) <= pi_fifo(pi_rd) & (x"0000" & stq_v) & (x"0000" & stq_u);
+====
+        if p_fst = '1' then
+          tq_fifo(tq_wr) <= pi_fifo(pi_rd) & (x"0000" & stq_v) & (x"0000" & stq_u);
+>>>>
+
+mutation sprite_fst_float_uses_integer
+<<<<
+              (ts_x & ts_y & p_rgba & p_z & ts_tf & ts_sf) when (pk = K_TSP and p_fst = '1') else
+====
+              (ts_x & ts_y & p_rgba & p_z & x"0000" & ts_v & x"0000" & ts_u) when (pk = K_TSP and p_fst = '1') else
+>>>>
+
+mutation sprite_fst_float_s_t_swapped
+<<<<
+              (ts_x & ts_y & p_rgba & p_z & ts_tf & ts_sf) when (pk = K_TSP and p_fst = '1') else
+====
+              (ts_x & ts_y & p_rgba & p_z & ts_sf & ts_tf) when (pk = K_TSP and p_fst = '1') else
+>>>>
+
+mutation sprite_fst_nearest_takes_float
+<<<<
+  s0_item  <= (ts_x & ts_y & p_rgba & p_z & x"0000" & ts_v & x"0000" & ts_u) when (pk = K_TSP and p_fst = '1' and p_lin = '0') else
+====
+  s0_item  <= (ts_x & ts_y & p_rgba & p_z & ts_tf & ts_sf) when (pk = K_TSP and p_fst = '1' and p_lin = '0') else
+>>>>
+
+mutation word_delay_one_clock_short
+<<<<
+  b_mdata <= bdat_r  when cf = CF_WAITB else wdel(WDEL_N) when p_lin = '1' else wdel(4);
+====
+  b_mdata <= bdat_r  when cf = CF_WAITB else wdel(WDEL_N - 1) when p_lin = '1' else wdel(4);
+>>>>
+
+mutation word_delay_nearest_for_linear
+<<<<
+  b_mdata <= bdat_r  when cf = CF_WAITB else wdel(WDEL_N) when p_lin = '1' else wdel(4);
+====
+  b_mdata <= bdat_r  when cf = CF_WAITB else wdel(4);
+>>>>
+
+mutation word_delay_linear_for_nearest
+<<<<
+  b_mdata <= bdat_r  when cf = CF_WAITB else wdel(WDEL_N) when p_lin = '1' else wdel(4);
+====
+  b_mdata <= bdat_r  when cf = CF_WAITB else wdel(WDEL_N);
+>>>>
+
+mutation unit_i_fstf_zero
+<<<<
+      i_fstf      => p_fst,
+      i_u         => m1_head(15 downto 0),
+====
+      i_fstf      => '0',
+      i_u         => m1_head(15 downto 0),
+>>>>
+
+mutation address_unit_i_fstf_zero
+<<<<
+      i_fst    => p_fst,
+      i_fstf   => p_fst,
+      i_u      => s0_item(15 downto 0),
+====
+      i_fst    => p_fst,
+      i_fstf   => '0',
+      i_u      => s0_item(15 downto 0),
+>>>>
+
+mutation address_unit_runs_for_nearest
+<<<<
+      i_valid  => s0_go and p_lin,
+====
+      i_valid  => s0_go,
+>>>>
+
+mutation nearest_address_unit_runs_for_linear
+<<<<
+      i_valid  => s0_go and not p_lin,
+====
+      i_valid  => s0_go,
+>>>>
+
+mutation address_queue_takes_nearest_address
+<<<<
+  ad_addr  <= al_addr when al_valid = '1' else ax_addr;
+====
+  ad_addr  <= ax_addr;
+>>>>
+
+mutation address_queue_takes_only_nearest_valid
+<<<<
+  ad_valid <= ax_valid or al_valid;
+====
+  ad_valid <= ax_valid;
+>>>>
+
+mutation address_unit_wrong_context_registers
+<<<<
+      i_tex0   => tex0_p,
+      i_clamp  => clamp_p,
+      i_side   => "0",
+====
+      i_tex0   => tex0_a(0),
+      i_clamp  => clamp_p,
+      i_side   => "0",
+>>>>
+
+mutation address_unit_clamp_of_other_context
+<<<<
+      i_tex0   => tex0_p,
+      i_clamp  => clamp_p,
+      i_side   => "0",
+====
+      i_tex0   => tex0_p,
+      i_clamp  => clamp_a(0),
+      i_side   => "0",
+>>>>
+
+mutation address_unit_no_spacing
+<<<<
+      if s0_go = '1' and p_lin = '1' then
+        lgap <= 3;
+====
+      if s0_go = '1' and p_lin = '1' then
+        lgap <= 2;
+>>>>
+
+mutation address_unit_no_spacing_at_all
+<<<<
+      if s0_go = '1' and p_lin = '1' then
+        lgap <= 3;
+====
+      if s0_go = '1' and p_lin = '1' then
+        lgap <= 0;
+>>>>
+
+mutation items_in_flight_limit_of_nearest_for_linear
+<<<<
+  pc_lim   <= PC_LIN when p_lin = '1' else PCMAX;
+====
+  pc_lim   <= PCMAX;
+>>>>
+
+mutation quad_mask_of_nearest_for_linear
+<<<<
+  tc_mask  <= "1111" when p_lin = '1' else "0001";
+====
+  tc_mask  <= "0001";
+>>>>
+
+mutation address_quad_all_in_lane_0
+<<<<
+        aq_part(20 * to_integer(unsigned(al_k)) + 19 downto 20 * to_integer(unsigned(al_k))) <= al_addr(21 downto 2);
+====
+        aq_part(19 downto 0) <= al_addr(21 downto 2);
+>>>>
+
+mutation address_quad_last_lane_from_part
+<<<<
+          aq_fifo(aq_wr) <= al_addr(21 downto 2) & aq_part;
+====
+          aq_fifo(aq_wr) <= aq_part(19 downto 0) & aq_part;
+>>>>
+
+mutation word_pop_only_three
+<<<<
+      if inj = '1' and p_lin = '1' then
+        lpop <= 3;
+====
+      if inj = '1' and p_lin = '1' then
+        lpop <= 2;
+>>>>
+
+mutation quad_words_in_reverse_order
+<<<<
+        wdel(1) <= w_sh(32 * (3 - lpop) + 31 downto 32 * (3 - lpop));
+====
+        wdel(1) <= w_sh(32 * (lpop - 1) + 31 downto 32 * (lpop - 1));
+>>>>
+
+mutation quad_words_latched_in_each_clock
+<<<<
+      if inj = '1' then
+        w_sh <= w_fifo(w_rd)(127 downto 32);
+====
+      if true then
+        w_sh <= w_fifo(w_rd)(127 downto 32);
+>>>>
+
+mutation word_delay_one_clock_late
+<<<<
+  constant WDEL_N     : natural := 17;   -- delay of the words for the bilinear filter (16 + the memory latency of 1)
+====
+  constant WDEL_N     : natural := 18;   -- delay of the words for the bilinear filter (16 + the memory latency of 1)
+>>>>
+
+mutation position_fifo_m2_16_entries
+<<<<
+        m2_wr <= (m2_wr + 1) mod 32;
+====
+        m2_wr <= (m2_wr + 1) mod 16;
+>>>>
+
+mutation position_fifo_m2_read_16_entries
+<<<<
+        m2_rd <= (m2_rd + 1) mod 32;
+====
+        m2_rd <= (m2_rd + 1) mod 16;
+>>>>
+
+mutation result_fifo_16_entries_write
+<<<<
+        o_wr <= (o_wr + 1) mod 32;
+====
+        o_wr <= (o_wr + 1) mod 16;
+>>>>
+
+mutation result_fifo_16_entries_read
+<<<<
+        o_rd <= (o_rd + 1) mod 32;
+====
+        o_rd <= (o_rd + 1) mod 16;
+>>>>
+
+mutation texture_unit_without_linear_flag_input
+<<<<
+      i_fst       => p_fst,
+      i_fstf      => p_fst,
+====
+      i_fst       => p_fst and not p_lin,
+      i_fstf      => p_fst,
+>>>>
+
+mutation linear_unit_wrong_context
+<<<<
+      i_ctx       => pctx_sl,
+====
+      i_ctx       => '0',
+>>>>
+
+# Paths of the version for synthesis (K43): credit of the triangle path, overlap pipeline, FIFOs in two banks.
+
+mutation triangle_credit_removed
+<<<<
+  tq_ok    <= '1' when stq_ready = '1' and tq_cnt < TQ_DEPTH else '0';
+====
+  tq_ok    <= stq_ready;
+>>>>
+
+mutation image_fifo_wrong_entry
+<<<<
+        img_fifo(wr_ptr) <= u_img_data;
+====
+        img_fifo((wr_ptr + 1) mod DEPTH) <= u_img_data;
+>>>>
+
+mutation result_fifo_second_item_wrong_index
+<<<<
+  rb0_a    <= res_half when res_odd = '0' else (res_half + 1) mod (RES_DEPTH / 2);
+====
+  rb0_a    <= res_half;
+>>>>
+
+mutation result_fifo_z_word_lost
+<<<<
+  rp1_v    <= po_valid and po_fb_we and po_z_we;
+====
+  rp1_v    <= '0';
+>>>>
+
+mutation result_fifo_first_item_is_frame_word_only
+<<<<
+  rp0_d    <= (dly_fw(PIX_LAT) & be_to_nm(po_fb_be) & po_fb_data) when po_fb_we = '1' else
+              (dly_zw(PIX_LAT) & be_to_nm(po_z_be) & po_z_data);
+====
+  rp0_d    <= (dly_fw(PIX_LAT) & be_to_nm(po_fb_be) & po_fb_data);
+>>>>
+
+# The next two mutations need REGLIST quadwords (two register writes in one clock). The random runs have none.
+# The dump gskit-alpha (frame 15, 91 quadwords with REGLIST) kills them: run it as in make sim (CORE_RUNS).
+
+mutation register_fifo_second_item_wrong_index
+<<<<
+  fb0_a    <= wr_half when wr_odd = '0' else (wr_half + 1) mod (DEPTH / 2);
+====
+  fb0_a    <= wr_half;
+>>>>
+
+mutation register_fifo_second_item_lost
+<<<<
+  fb1_we   <= push0_v when wr_odd = '1' else push1_v;
+====
+  fb1_we   <= push0_v when wr_odd = '1' else '0';
+>>>>
+
+# Not in the list (the random runs and the dump gskit-alpha give the same result, a gap of the tests, K43):
+#  - The mutations of the overlap rule are in mut/gs_core_ovl.mut (PLAN M9a, directed runs of make sim).
+#  - clut_write_flag_of_tex2_context_2_missing (TEX2 of context 2 with a CLUT load), hwreg_flag_missing (a write of
+#    HWREG) and texclut_not_a_texture_register (TEXCLUT to the texture unit). No test uses them with an effect on the
+#    picture. They are not proven equivalent.

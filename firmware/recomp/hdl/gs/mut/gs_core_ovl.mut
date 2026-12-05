@@ -1,0 +1,206 @@
+# Mutations of the overlap rule of gs_core.vhd (PLAN M9a). Format: see the header of firmware/recomp/scripts/hdl-mutate.sh.
+# Run: PLATFORM=zcu106 FLOW=recomp make mutate MUTATE_UNITS=gs_core_ovl (after make sim, which makes the overlap runs).
+# The runs are core_random dumps with FEATURES bit 6 (directed cases). gs_core_tb compares the memory with the CPU GS
+# and the counter of the textured primitives with the overlap rule with the model of core_random (OVL_PRIMS).
+# A mutation that makes the rule too narrow gives old texels (the memory differs). A mutation that makes the rule
+# too wide gives a different counter value.
+# Do not add a mutation that cannot change the behavior of the unit.
+
+mutation z_term_ignores_zmsk
+<<<<
+      o2_zwr <= o1_zte and not o1_zbuf(32);
+====
+      o2_zwr <= o1_zte;
+>>>>
+
+mutation z_term_ignores_zte
+<<<<
+      o2_zwr <= o1_zte and not o1_zbuf(32);
+====
+      o2_zwr <= not o1_zbuf(32);
+>>>>
+
+mutation z_term_removed
+<<<<
+      o2_zwr <= o1_zte and not o1_zbuf(32);
+====
+      o2_zwr <= '0';
+>>>>
+
+mutation frame_term_always
+<<<<
+      o2_fwr <= ovl_fb_wr(o1_frame);
+====
+      o2_fwr <= '1';
+>>>>
+
+mutation frame_term_removed
+<<<<
+      o2_fwr <= ovl_fb_wr(o1_frame);
+====
+      o2_fwr <= '0';
+>>>>
+
+mutation fbmsk_ct16_alpha_bit_ignored
+<<<<
+        if m(31) = '1' and m(23 downto 19) = "11111" and m(15 downto 11) = "11111" and m(7 downto 3) = "11111" then
+====
+        if m(23 downto 19) = "11111" and m(15 downto 11) = "11111" and m(7 downto 3) = "11111" then
+>>>>
+
+mutation fbmsk_ct24_uses_32_bits
+<<<<
+        if m(23 downto 0) = x"FFFFFF" then return '0'; end if;
+====
+        if m = x"FFFFFFFF" then return '0'; end if;
+>>>>
+
+mutation fbmsk_ct32_one_bit_ignored
+<<<<
+        if m = x"FFFFFFFF" then return '0'; end if;
+====
+        if m(30 downto 0) = "1111111111111111111111111111111" then return '0'; end if;
+>>>>
+
+mutation v_hi_without_bilinear_row
+<<<<
+        o2_vhi <= to_integer(a1(13 downto 4)) + 1;
+====
+        o2_vhi <= to_integer(a1(13 downto 4));
+>>>>
+
+mutation v_lo_without_bilinear_row
+<<<<
+        o2_vlo <= to_integer(a0(13 downto 4)) - 1;
+====
+        o2_vlo <= to_integer(a0(13 downto 4));
+>>>>
+
+mutation u_hi_without_bilinear_column
+<<<<
+        o2_uhi <= to_integer(a1(13 downto 4)) + 1;
+====
+        o2_uhi <= to_integer(a1(13 downto 4));
+>>>>
+
+mutation u_lo_without_bilinear_column
+<<<<
+        o2_ulo <= to_integer(a0(13 downto 4)) - 1;
+====
+        o2_ulo <= to_integer(a0(13 downto 4));
+>>>>
+
+mutation v_range_from_vertex_order
+<<<<
+      if o1_v0 < o1_v1 then a0 := o1_v0; a1 := o1_v1; else a0 := o1_v1; a1 := o1_v0; end if;
+====
+      a0 := o1_v0; a1 := o1_v1;
+>>>>
+
+mutation u_range_from_vertex_order
+<<<<
+      if o1_u0 < o1_u1 then a0 := o1_u0; a1 := o1_u1; else a0 := o1_u1; a1 := o1_u0; end if;
+====
+      a0 := o1_u0; a1 := o1_u1;
+>>>>
+
+mutation known_range_for_stq
+<<<<
+        o1_known <= tex_ok_c and is_sprite and v_prim.attr(8);
+====
+        o1_known <= tex_ok_c and is_sprite;
+>>>>
+
+mutation known_range_for_triangles
+<<<<
+        o1_known <= tex_ok_c and is_sprite and v_prim.attr(8);
+====
+        o1_known <= tex_ok_c and v_prim.attr(8);
+>>>>
+
+mutation known_range_never
+<<<<
+        o1_known <= tex_ok_c and is_sprite and v_prim.attr(8);
+====
+        o1_known <= '0';
+>>>>
+
+mutation repeat_keeps_range_with_wrap
+<<<<
+        if known = '1' and lo >= 0 and hi <= sm then
+====
+        if known = '1' then
+>>>>
+
+mutation region_clamp_uses_texture_size
+<<<<
+          r := (lo => ovl_clamp(lo, m0, m1), hi => ovl_clamp(hi, m0, m1));
+====
+          r := (lo => 0, hi => sm);
+>>>>
+
+mutation region_repeat_end_is_max
+<<<<
+        r := (lo => m1, hi => to_integer(mn or mx));
+====
+        r := (lo => m1, hi => m1);
+>>>>
+
+mutation no_wrap_at_4_mib
+<<<<
+    if to_integer(b - a) < na or to_integer(a - b) < nb then
+====
+    if (a <= b and to_integer(b) - to_integer(a) < na) or (b <= a and to_integer(a) - to_integer(b) < nb) then
+>>>>
+
+mutation frame_end_inside_fbw
+<<<<
+      o3_fpghi <= o2_frhi * o2_fpr + o2_fchi;
+====
+      o3_fpghi <= o2_frhi * o2_fpr + o2_fpr - 1;
+>>>>
+
+mutation texture_end_inside_tbw
+<<<<
+      o4_tpghi <= to_integer(shift_right(to_unsigned(o3_v.hi, 10), o3_tphl)) * o3_tpr +
+                  to_integer(shift_right(to_unsigned(o3_u.hi, 10), o3_tpwl));
+====
+      o4_tpghi <= to_integer(shift_right(to_unsigned(o3_v.hi, 10), o3_tphl)) * o3_tpr + o3_tpr - 1;
+>>>>
+
+mutation z_page_size_of_frame
+<<<<
+      g := ovl_geo("11" & o1_zbuf(27 downto 24));
+====
+      g := ovl_geo(o1_frame(29 downto 24));
+>>>>
+
+mutation texture_start_page_offset_ignored
+<<<<
+      if unsigned(o1_tex0(4 downto 0)) /= 0 then o2_toff <= 1; else o2_toff <= 0; end if;
+====
+      o2_toff <= 0;
+>>>>
+
+mutation texel_path_starts_one_clock_early
+<<<<
+  s0_ok    <= '1' when pc < pc_lim and lgap = 0 and (p_ovl = '0' or sb_full = '0') and ovl_w = "00000" else '0';
+====
+  s0_ok    <= '1' when pc < pc_lim and lgap = 0 and (p_ovl = '0' or sb_full = '0') and ovl_w(0 to 3) = "0000" else '0';
+>>>>
+
+# ---- texture cache (gs_texc) in the overlap mode
+
+mutation texture_cache_fills_in_overlap_mode
+<<<<
+      i_nc        => p_ovl,
+====
+      i_nc        => '0',
+>>>>
+
+mutation texture_cache_without_snoop_of_core_writes
+<<<<
+      i_wr_valid  => tc_wr,
+====
+      i_wr_valid  => '0',
+>>>>

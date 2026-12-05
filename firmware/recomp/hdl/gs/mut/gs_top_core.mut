@@ -1,0 +1,354 @@
+# Mutations of gs_top.vhd with CORE_EN = true (the testbench gs_top_core_tb). Format: see the header of
+# firmware/recomp/scripts/hdl-mutate.sh. Source: K60 (gs_top with the core), PLAN M5ag in KNOWLEDGE.md.
+# The list has the wiring of the core: GIF handshake and stop by gs_events, reset, the clients 1 and 2 of gs_memarb
+# (write port with byte enable and nibble mask, read port with its response), the idle value, CORE_STATUS and the events.
+# The mutated file is gs_top.vhd. Do not add a mutation that cannot change the behavior of the unit.
+
+# ---- GIF path: gs_gifdma -> gs_core, with the stop of gs_events
+
+mutation gif_ready_ignores_core_ready
+<<<<
+    gif_ready_s <= core_ready and not ev_hold and not r_gif_unp_rst;
+====
+    gif_ready_s <= not ev_hold and not r_gif_unp_rst;
+>>>>
+
+mutation gif_ready_ignores_event_hold
+<<<<
+    gif_ready_s <= core_ready and not ev_hold and not r_gif_unp_rst;
+====
+    gif_ready_s <= core_ready and not r_gif_unp_rst;
+>>>>
+
+mutation core_valid_ignores_event_hold
+<<<<
+    core_valid  <= gif_valid_s and not ev_hold and not r_gif_unp_rst;
+====
+    core_valid  <= gif_valid_s and not r_gif_unp_rst;
+>>>>
+
+mutation core_take_ignores_core_ready
+<<<<
+    core_take   <= core_valid and core_ready;
+====
+    core_take   <= core_valid;
+>>>>
+
+mutation core_take_ignores_event_hold
+<<<<
+    core_take   <= core_valid and core_ready;
+====
+    core_take   <= gif_valid_s and core_ready;
+>>>>
+
+mutation events_data_tied_0
+<<<<
+        i_take => core_take, i_path => "11", i_data => gif_data_s,
+====
+        i_take => core_take, i_path => "11", i_data => (others => '0'),
+>>>>
+
+mutation core_data_swapped_halves
+<<<<
+        i_valid => core_valid, o_ready => core_ready, i_path => "11", i_data => gif_data_s,
+====
+        i_valid => core_valid, o_ready => core_ready, i_path => "11", i_data => gif_data_s(63 downto 0) & gif_data_s(127 downto 64),
+>>>>
+
+# ---- reset: rst and the GS reset pulse (CSR RESET)
+
+mutation core_reset_without_gs_reset
+<<<<
+    core_rst <= rst or gs_reset_s;
+====
+    core_rst <= rst;
+>>>>
+
+mutation core_reset_without_rst
+<<<<
+    core_rst <= rst or gs_reset_s;
+====
+    core_rst <= gs_reset_s;
+>>>>
+
+mutation core_register_reset_only_rst
+<<<<
+        clk => clk, i_reset => core_rst,
+        i_valid => core_valid,
+====
+        clk => clk, i_reset => rst,
+        i_valid => core_valid,
+>>>>
+
+mutation core_gif_reset_tied_0
+<<<<
+        i_gif_reset => gif_rst,
+====
+        i_gif_reset => '0',
+>>>>
+
+mutation events_reset_only_rst
+<<<<
+        clk => clk, i_reset => core_rst, i_gif_reset => r_gif_unp_rst,
+        i_take => core_take,
+====
+        clk => clk, i_reset => rst, i_gif_reset => r_gif_unp_rst,
+        i_take => core_take,
+>>>>
+
+# ---- client 1 (core write port) and client 2 (core read port) of gs_memarb
+
+mutation core_write_ready_from_client_2
+<<<<
+        o_mem_valid => cl_wr_valid, i_mem_ready => a_ready(1), o_mem_addr => cl_wr_addr,
+====
+        o_mem_valid => cl_wr_valid, i_mem_ready => a_ready(2), o_mem_addr => cl_wr_addr,
+>>>>
+
+mutation core_read_ready_from_client_1
+<<<<
+        o_rd_valid => cl_rd_valid, i_rd_ready => a_ready(2), o_rd_addr => cl_rd_addr,
+====
+        o_rd_valid => cl_rd_valid, i_rd_ready => a_ready(1), o_rd_addr => cl_rd_addr,
+>>>>
+
+mutation core_read_response_from_client_3
+<<<<
+        i_rd_valid => a_rvalid(2), i_rd_data => a_rdata,
+====
+        i_rd_valid => a_rvalid(3), i_rd_data => a_rdata,
+>>>>
+
+mutation core_read_data_tied_0
+<<<<
+        i_rd_valid => a_rvalid(2), i_rd_data => a_rdata,
+====
+        i_rd_valid => a_rvalid(2), i_rd_data => (others => '0'),
+>>>>
+
+mutation core_nibble_mask_not_given
+<<<<
+  a_nmask <= h_nmask & x"FF" & cl_wr_nmask & x"FF";
+====
+  a_nmask <= h_nmask & x"FF" & x"FF" & x"FF";
+>>>>
+
+mutation core_write_data_half_swap
+<<<<
+  a_wdata <= h_wdata & x"00000000" & cl_wr_data & x"00000000";
+====
+  a_wdata <= h_wdata & x"00000000" & cl_wr_data(15 downto 0) & cl_wr_data(31 downto 16) & x"00000000";
+>>>>
+
+mutation core_read_and_write_addresses_swapped
+<<<<
+  a_addr  <= h_addr & cl_rd_addr & cl_wr_addr & pc_addr;
+====
+  a_addr  <= h_addr & cl_wr_addr & cl_rd_addr & pc_addr;
+>>>>
+
+mutation core_read_client_writes
+<<<<
+  a_we    <= h_we & '0' & '1' & '0';
+====
+  a_we    <= h_we & '1' & '1' & '0';
+>>>>
+
+mutation core_write_client_reads
+<<<<
+  a_we    <= h_we & '0' & '1' & '0';
+====
+  a_we    <= h_we & '0' & '0' & '0';
+>>>>
+
+mutation core_clients_valid_swapped
+<<<<
+  a_valid <= h_valid & cl_rd_valid & cl_wr_valid & pc_valid;
+====
+  a_valid <= h_valid & cl_wr_valid & cl_rd_valid & pc_valid;
+>>>>
+
+# ---- idle value, CORE_STATUS and events to gs_regs
+
+mutation idle_ignores_event_queue
+<<<<
+    core_idle_s <= core_idle_raw and not ev_pending;
+====
+    core_idle_s <= core_idle_raw;
+>>>>
+
+mutation idle_core_tied_1
+<<<<
+    core_idle_s <= core_idle_raw and not ev_pending;
+====
+    core_idle_s <= not ev_pending;
+>>>>
+
+mutation core_status_flags_tied_0
+<<<<
+      i_core_flags => core_flags_s, i_core_idle => core_idle_raw, i_core_present => to_sl(CORE_EN),
+====
+      i_core_flags => (others => '0'), i_core_idle => core_idle_raw, i_core_present => to_sl(CORE_EN),
+>>>>
+
+mutation core_status_idle_tied_1
+<<<<
+      i_core_flags => core_flags_s, i_core_idle => core_idle_raw, i_core_present => to_sl(CORE_EN),
+====
+      i_core_flags => core_flags_s, i_core_idle => '1', i_core_present => to_sl(CORE_EN),
+>>>>
+
+mutation core_status_present_tied_0
+<<<<
+      i_core_flags => core_flags_s, i_core_idle => core_idle_raw, i_core_present => to_sl(CORE_EN),
+====
+      i_core_flags => core_flags_s, i_core_idle => core_idle_raw, i_core_present => '0',
+>>>>
+
+mutation regs_signal_event_tied_0
+<<<<
+      i_ev_signal => ev_signal, i_ev_finish => ev_finish, i_ev_hsint => ev_hsint,
+====
+      i_ev_signal => '0', i_ev_finish => ev_finish, i_ev_hsint => ev_hsint,
+>>>>
+
+mutation regs_finish_event_from_signal
+<<<<
+      i_ev_signal => ev_signal, i_ev_finish => ev_finish, i_ev_hsint => ev_hsint,
+====
+      i_ev_signal => ev_signal, i_ev_finish => ev_signal, i_ev_hsint => ev_hsint,
+>>>>
+
+mutation regs_sig_we_swapped
+<<<<
+      i_sig_we => ev_sig_we, i_sig_data => ev_sig_data, i_sig_mask => ev_sig_mask,
+====
+      i_sig_we => ev_sig_we(0) & ev_sig_we(1), i_sig_data => ev_sig_data, i_sig_mask => ev_sig_mask,
+>>>>
+
+mutation regs_sig_data_and_mask_swapped
+<<<<
+      i_sig_we => ev_sig_we, i_sig_data => ev_sig_data, i_sig_mask => ev_sig_mask,
+====
+      i_sig_we => ev_sig_we, i_sig_data => ev_sig_mask, i_sig_mask => ev_sig_data,
+>>>>
+
+# ---- GIF unpack reset (GIF_CTRL bit 1, testbench part E8)
+
+mutation unpack_reset_not_to_core
+<<<<
+    gif_rst  <= core_rst or r_gif_unp_rst;
+====
+    gif_rst  <= core_rst;
+>>>>
+
+mutation unpack_reset_not_to_events
+<<<<
+        clk => clk, i_reset => core_rst, i_gif_reset => r_gif_unp_rst,
+====
+        clk => clk, i_reset => core_rst, i_gif_reset => '0',
+>>>>
+
+# ---- memory clear engine (MEM_CTRL bit 1, client 3 of gs_memarb, testbench part E9)
+
+mutation clear_never_starts
+<<<<
+        if r_mem_clear = '1' then
+====
+        if false then
+>>>>
+
+mutation clear_last_word_skipped
+<<<<
+        if clr_addr = to_unsigned(CLR_WORDS - 1, 20) then
+====
+        if clr_addr = to_unsigned(CLR_WORDS - 2, 20) then
+>>>>
+
+mutation clear_first_word_skipped
+<<<<
+          clr_addr <= (others => '0');
+====
+          clr_addr <= to_unsigned(1, 20);
+>>>>
+
+mutation clear_ignores_ready
+<<<<
+      elsif a_ready(3) = '1' then
+====
+      elsif true then
+>>>>
+
+mutation clear_data_not_zero
+<<<<
+  h_wdata <= (others => '0')               when clr_busy = '1' else i_host_wdata;
+====
+  h_wdata <= (0 => '1', others => '0')     when clr_busy = '1' else i_host_wdata;
+>>>>
+
+mutation clear_byte_enable_part
+<<<<
+  h_be    <= "1111"                        when clr_busy = '1' else i_host_be;
+====
+  h_be    <= "0111"                        when clr_busy = '1' else i_host_be;
+>>>>
+
+mutation clear_nibble_mask_part
+<<<<
+  h_nmask <= x"FF"                         when clr_busy = '1' else i_host_nmask;
+====
+  h_nmask <= x"7F"                         when clr_busy = '1' else i_host_nmask;
+>>>>
+
+mutation clear_reads
+<<<<
+  h_we    <= '1'                           when clr_busy = '1' else i_host_we;
+====
+  h_we    <= '0'                           when clr_busy = '1' else i_host_we;
+>>>>
+
+mutation clear_valid_not_given
+<<<<
+  h_valid <= '1'                           when clr_busy = '1' else i_host_valid;
+====
+  h_valid <= i_host_valid;
+>>>>
+
+mutation clear_done_never
+<<<<
+          clr_done <= '1';
+====
+          clr_done <= '0';
+>>>>
+
+mutation clear_busy_not_shown
+<<<<
+i_mem_clear_busy => clr_busy,
+====
+i_mem_clear_busy => '0',
+>>>>
+
+mutation clear_host_ready_not_blocked
+<<<<
+  o_host_ready     <= a_ready(3) and not clr_busy;
+====
+  o_host_ready     <= a_ready(3);
+>>>>
+
+# Not testable: the valid and ready gate of the core in the clock of the unpack reset pulse (core_valid and
+# gif_ready_s with "and not r_gif_unp_rst"). gsfpga_gif_unpack_reset writes the bit only while the GIF is idle, thus
+# no quadword is in the handshake in that clock. The gate is a margin for a write that does not follow this rule.
+
+# Equivalent (argument):
+#  - core_byte_enable_not_given (a_be of the client 1 tied to "1111"): the core gives o_mem_be as the OR of the two nibble
+#    bits of each byte (gs_core_tb checks this). gs_mem writes a nibble only if its byte enable AND its nibble enable are
+#    '1'. Thus the nibble mask has all the information, and the byte enable adds nothing.
+
+# ---- texture cache of the core: the host writes make all lines invalid (test E10)
+
+mutation texture_cache_not_invalid_after_host_write
+<<<<
+  tc_inval <= h_valid and h_we and a_ready(3);
+====
+  tc_inval <= '0';
+>>>>

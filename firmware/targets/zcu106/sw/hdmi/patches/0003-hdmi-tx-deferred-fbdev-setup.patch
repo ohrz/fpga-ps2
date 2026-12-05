@@ -1,0 +1,85 @@
+hdmi-modules (xlnx_rel_v2025.2, 439e63a): xilinx-hdmi-tx, finish a deferred fbdev setup when the sink connects.
+
+Without a sink at bind (ZCU106: the lab's HDMI capture stopped during boot), the fbdev of xlnx-drm defers its
+setup ("[drm] Cannot find any crtc or sizes"): no /dev/fb0, connector later "connected" but "disabled", the
+console stayed black (2026-11-07). The setup is only finished in drm_fb_helper_hotplug_event, which nothing
+calls for xlnx-drm: TxConnectCallback sends only drm_sysfs_hotplug_event (the release avoids
+drm_kms_helper_hotplug_event because of hangs), and that one would not reach the xlnx fb helper anyway (a
+drm_client without hotplug callback; 6.12 has no output_poll_changed). On connect, a work item now calls
+drm_fb_helper_hotplug_event while the setup is deferred; an fbdev that is set up keeps the release behaviour.
+A forced connector (video=HDMI-A-1:...e) is no alternative: without a sink the fbdev modeset waits for vblanks
+that never come (flip_done timeouts, ~100 s in udev, /mnt/boot mount timeout, emergency mode).
+
+Applied by build-hdmi-modules.sh after 0002.
+
+--- a/hdmi/xilinx_drm_hdmi.c	2026-11-07 12:04:38.600568254 +0100
++++ b/hdmi/xilinx_drm_hdmi.c	2026-11-07 12:05:56.447971337 +0100
+@@ -23,6 +23,7 @@
+ #include <drm/drm_framebuffer.h>
+ #include <drm/drm_crtc_helper.h>
+ #include <drm/drm_edid.h>
++#include <drm/drm_fb_helper.h>
+ #include <drm/drm_fourcc.h>
+ #include <drm/drm_of.h>
+ #include <drm/drm_probe_helper.h>
+@@ -186,6 +187,8 @@
+ 	/* delayed work to drive HDCP poll */
+ 	struct delayed_work delayed_work_hdcp_poll;
+ 	int hdcp_auth_counter;
++	/* finishes a deferred fbdev setup on connect, outside the interrupt thread */
++	struct work_struct hotplug_work;
+ 
+ 	bool teardown;
+ 
+@@ -623,6 +626,22 @@
+ 	}
+ }
+ 
++/*
++ * Without a sink at bind, the fbdev of xlnx-drm (xlnx_fb.c, drm_fb_helper_init) defers its setup ("Cannot find any
++ * crtc or sizes") and only finishes it in drm_fb_helper_hotplug_event. Nothing calls that for xlnx-drm: its fb
++ * helper is a drm_client without hotplug callback, so drm_kms_helper_hotplug_event does not reach it either, and
++ * the console stayed black when the sink came after boot. Finish a deferred setup on connect; an fbdev that is set
++ * up already keeps the behaviour of the release.
++ */
++static void xlnx_drm_hdmi_hotplug_work(struct work_struct *work)
++{
++	struct xlnx_drm_hdmi *xhdmi = container_of(work, struct xlnx_drm_hdmi, hotplug_work);
++	struct drm_device *drm = xhdmi->connector.dev;
++
++	if (drm && drm->fb_helper && READ_ONCE(drm->fb_helper->deferred_setup))
++		drm_fb_helper_hotplug_event(drm->fb_helper);
++}
++
+ static void TxConnectCallback(void *CallbackRef)
+ {
+ 	struct xlnx_drm_hdmi *xhdmi = (struct xlnx_drm_hdmi *)CallbackRef;
+@@ -692,6 +711,12 @@
+ 		 * on using drm_kms_helper_hotplug_event API. */
+ 		drm_sysfs_hotplug_event(xhdmi->connector.dev);
+ 		//drm_kms_helper_hotplug_event(xhdmi->drm_dev);
++		/*
++		 * Deferred fbdev setup (xlnx_drm_hdmi_hotplug_work) from a work item: process context, and not in
++		 * this interrupt thread, whose stream-up handling the fbdev modeset waits for.
++		 */
++		if (xhdmi->cable_connected)
++			schedule_work(&xhdmi->hotplug_work);
+ 		dev_dbg(xhdmi->dev,"Hotplug event sent to user space, Connect = %d", xhdmi->connector.status);
+ 	} else {
+ 		printk(KERN_WARNING "Not sending HOTPLUG event because "
+@@ -2614,6 +2639,7 @@
+ {
+ 	struct xlnx_drm_hdmi *xhdmi = dev_get_drvdata(dev);
+ 
++	cancel_work_sync(&xhdmi->hotplug_work);
+ 	if (xhdmi->bridge)
+ 		xlnx_bridge_disable(xhdmi->bridge);
+ 	xlnx_drm_hdmi_encoder_dpms(&xhdmi->encoder, DRM_MODE_DPMS_OFF);
+@@ -2902,6 +2928,7 @@
+ 	/* mutex that protects against concurrent access */
+ 	mutex_init(&xhdmi->hdmi_mutex);
+ 	spin_lock_init(&xhdmi->irq_lock);
++	INIT_WORK(&xhdmi->hotplug_work, xlnx_drm_hdmi_hotplug_work);
+ 
+ 	init_waitqueue_head(&xhdmi->wait_event);
+ 

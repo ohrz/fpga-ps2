@@ -548,6 +548,16 @@ Status: 2026-11-21
   - Fix: `render_pending` reads a picture only if `frame_capture_requested` is true for its frame.
   - Rule: use the same arguments in the two modes of a comparison. A debug output can change the time of only one mode.
 
+- **K293 Game image: the US DVD-9 of GoW2 (SCUS_974.81)** (2026-12-05, host x86-64, board VU44, `vu/ps2run-p61t`).
+  - Decision of the user (2026-12-05): use the US DVD-9 image from now on. It has two layers (8533671936 bytes, layer 1 at sector 2083872). `PART2.PAK` is on layer 1.
+  - The runtime reads the second layer (`disc.cpp`). `PS2_DISC_CHECK=1` gives the FNV-1a sums of 10 sectors (layer 1, the 4 GiB line, the first and the last sector of `PART2.PAK`). The sums are equal on the host, on the board (NFS) and in a Python read of the image. PASS.
+  - The game shows one message: `989 ERROR 55 84000002 0 0 0` from the sound library on the IOP, after "vag bank initialised". It comes in each run from the boot (host and board). The meaning of the code is not known. The sound of the menu and of the game is not examined. Open item O29.
+  - Saved state: a host run from the boot with `sbp/presses.txt`, `--save-state 8900:<file>` gives `sbp/s8900.state`. The frames 9000 to 11100 of the boot run and of a run from the state are equal, EE cycles 55545314400 in both.
+  - Board, VU44 (`m15/us44.sh`): fight frames 9500 to 11200 with `vu/ps2run-p61t` 27.02, 27.03 and 27.04 ms (`vu/ps2run-p60h`: 27.19 to 27.20 ms). Emulation thread 26.91 to 26.94 ms. EE cycles 55545314400, equal to the host. Title menu (`m15/menu.sh`, one run): 20.28 ms.
+  - Pictures: the board run `sbp/gamel.sh us44a` gives 8 pictures (frames 9000 to 11100) in `sbp/f_us44a`. A host run of the CPU GS from the same state with `PS2_GS_SPR_FIXED=1 PS2_GS_TRI_FIXED=1 PS2_GS_LIN_FIXED=8` gives 8 of 8 equal pictures (`cmp`). PASS. Thus `sbp/f_us44a` is the reference.
+  - Rule: the fight results up to K292 (`sbp/f_q17`, EE cycles 55545375724) are an earlier workload. Compare new results only with the reference `sbp/f_us44a` and EE cycles 55545314400.
+  - Rule: the reference of the CPU GS for the board needs `PS2_GS_SPR_FIXED=1 PS2_GS_TRI_FIXED=1 PS2_GS_LIN_FIXED=8`. Without these variables 8 of 8 pictures differ in about 30000 pixels.
+
 ## 7. Homebrew programs
 
 - **K23 Limits of the runtime** (found with the gsKit examples). The runtime has no GS timing.

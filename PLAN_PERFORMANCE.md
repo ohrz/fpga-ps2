@@ -59,7 +59,7 @@ values of the earlier bitstreams are in the git history of this file (commit `-`
 | VU1 in the FPGA (150 MHz) | VU1_RUN 96 % of the time (37.8 ms of 39.4 ms), 4.0 M pairs for each frame, XSTALL 8.3 % early and 0.3 % late (K219) | Board |
 | GS in the FPGA (200 MHz) | busy 96.7 % (7.62 M clocks, 38.1 ms), early half 99.8 %, late half 92 % to 94 % (K219) | Board |
 | EE work | about 2.10 M EE instructions in each frame, 57.3 % of the EE cycles are the vsync wait (K218). `gen::` needs about 15 A53 clocks for each EE instruction (K219) | Host, Estimate |
-| Checks | 8 of 8 pictures equal to `sbp/f_q17`, EE cycles equal (55545375724) | Board |
+| Checks | US image from 2026-12-05 (K293): 8 of 8 pictures equal to `sbp/f_us44a`, EE cycles equal (55545314400). Before 2026-12-05: `sbp/f_q17` and 55545375724 | Board |
 | Timing of VU24 | WNS −0.501 ns (GS clock), −0.547 ns (VU clock). VU22: −1.024 ns and −0.623 ns. It is a measurement bitstream (K210) | Route |
 | Area of VU24 | 176284 LUTs (76.5 %), 286 of 312 BRAM tiles, 96 URAM (100 %) | Route |
 | Real time with fewer pictures (M12) | `PS2_EE_SCALE=auto` and `PS2_GS_FPGA_PACE=timer`: 16.68 ms for each vsync in the menu and the fight, about 20 game pictures each second. The intro cutscene does not compensate the scale (K222 to K225) | Board |

@@ -27,7 +27,7 @@ fpga-ps2 here, not to the other projects.
 | Item | State |
 |---|---|
 | Board | AMD ZCU106 (Zynq UltraScale+ XCZU7EV) only. Other boards are not supported now. |
-| Tested game | God of War II (SCUS_974.81, NTSC). The tests use this game only. |
+| Tested game | God of War II, US DVD-9 (SCUS_974.81, NTSC). The tests use this game only. |
 | Other tests | ps2sdk samples and gsKit examples (homebrew), ps2autotests (qemu) |
 | Picture | HDMI 640x480 at 60 Hz (NTSC) or 720x576 at 50 Hz (PAL) |
 | Sound | HDMI audio of the ZCU106 (ALSA) |
@@ -100,8 +100,8 @@ are not in the repository. Details and the history are in [PLAN_PERFORMANCE.md](
 
 | Workload | Bitstream | Result | Evidence |
 |---|---|---|---|
-| Title menu, vsyncs 1500 to 5500 | VU41 | 20.29 to 20.30 ms for each vsync. The GS is the limit (K266) | hardware, 3 runs |
-| Fight, frames 9500 to 11200 | VU44 | 28.09 to 28.12 ms for each frame. 8 of 8 pictures equal to the reference pictures of the CPU GS, EE cycles equal (K292) | hardware, 3 runs |
+| Title menu | VU44 | 20.28 ms for each vsync. The GS is the limit (K266, K293) | hardware, 1 run |
+| Fight, frames 9500 to 11200 | VU44 | 27.02 to 27.04 ms for each frame. 8 of 8 pictures equal to the reference pictures of the CPU GS, EE cycles equal to the host (K293) | hardware, 3 runs |
 | Menu and fight in real time (`PS2_EE_SCALE=auto`) | VU24 | 16.68 ms for each vsync, about 20 game pictures each second, sound correct (K222 to K224) | hardware |
 | Target | | 16.67 ms for each frame (60 pictures each second) | |
 

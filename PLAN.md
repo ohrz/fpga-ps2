@@ -146,7 +146,7 @@ Status: 2026-11-21
 
 ## Open items
 
-- **O1 Game images.** Game images stay in `roms/` (not in Git). Commercial games come after M4.
+- **O1 Game images.** Game images stay in `roms/` (not in Git). Commercial games come after M4. GoW2 uses the US DVD-9 image from 2026-12-05 (decision of the user, K293).
 - **O4 Runtime translation on the board.** Code that the build did not see goes through a C++ compiler at run time
   (KNOWLEDGE K19). The root file system has no clang. Options: install clang on the board (time on the A53 not known),
   or translate on the PC and put the libraries into the game directory. Decide in M4.
@@ -185,6 +185,7 @@ Status: 2026-11-21
 - **O26 Primitive pipeline of `gs_core` (S9).** The front end waits for the last write of a primitive before it takes the next one (K138).
   Proposal with the stages A to E: `PLAN_PERFORMANCE.md` section 7.4. Step S9a (tile chain, `GS_TT_CHAIN=1`) is done (K156, commit `-`): GS busy −23.7 % in the fight (board, bitstream S9a).
   Step S9b (setup pipe, `GS_TT_PIPE=1`) is done (K159, commit `-`). Open: the steps B to E (candidate G-S, `PLAN_PERFORMANCE.md` section 13.2).
+- **O29 Message of the sound library.** Each run from the boot shows `989 ERROR 55 84000002 0 0 0` (K293). Examine the sound of the menu and of the game, and find the meaning of the code.
 
 ## Closed items
 

@@ -1482,7 +1482,7 @@ synth-ooc:
 			| tee -a $(HDL_OUT)/syn/results.txt;										\
 	done; done; exit $$bad
 
-# Area and timing of the performance variants. Only with approval of the user (Vivado run).
+# Area and timing of the performance variants. Long Vivado runs.
 synth-perf: SYN_UNITS = $(SYN_PERF_UNITS)
 synth-perf: SYN_PERIODS = $(SYN_PERF_PERIODS)
 synth-perf: synth-ooc

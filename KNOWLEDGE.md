@@ -2103,14 +2103,14 @@ The entries from K149 are in the sequence of the work. They name the bitstream a
   - Fight (program e3): GS busy 9.64 M to 9.08 M clocks, lane fills 0.167 M to 0.094 M for each frame. Lane wait 1.82 M to 1.19 M, VU1_XSTALL 1.22 M to 0.68 M for each frame. Frame 52.75 ms to 49.99 ms.
     Emulation thread 48.97 ms, vector units 25.06 ms, render 27.17 ms CPU time. 8 of 8 pictures equal, EE cycles equal.
   - The emulation thread (48.97 ms) and the GS (9.08 M clocks = 45.4 ms) are both near the frame time now. A gain needs a change of both.
-- **K176 gs_fbout does not write the border of a smaller picture: the runtime must make the border black** (2026-11-14, board, fork `3f403b3`, commit `9284f51`).
+- **K176 gs_fbout does not write the border of a smaller picture: the runtime must make the border black** (2026-11-14, board, fork `3f403b3`, commit `-`).
   - Symptom: in the live output, the 512-pixel picture of the fight had wrong pixels at the left and right side. They were the last pixels of the 640-pixel picture before.
   - Reason: `gs_fbout` writes only the rectangle of the picture into the DRM buffer. The rest of the buffer keeps its old data.
   - Solution: `gs_drm_clear_border` (`gsfpga/gs_drm.c`) writes black outside the rectangle in both live buffers. It uses the placement of `gs_fbout` (centre, x offset a multiple of 4).
     `Fpga::present` calls it at each change of the picture size (`gs::picture_size`). The HDMI picture was correct after the change (user check).
   - Two CPU attempts gave no gain on the board. The first was SPU2 reverb without the 64-bit modulo (E6, 48.91 ms emulation). The second was one range check for `madd`/`msub` (48.84 ms). Both are reverted.
 - **K177 With OVL_RECT, gs_core_tb must accept fewer primitives with the overlap rule than core_random** (2026-11-14, Sim).
-  - Symptom: `make sim` had 24 FAILs in the spr loop since commit `58bcaf1`, for example "textured primitives with the overlap rule: 48, expected 51". The memory and the picture were equal to the reference.
+  - Symptom: `make sim` had 24 FAILs in the spr loop since commit `-`, for example "textured primitives with the overlap rule: 48, expected 51". The memory and the picture were equal to the reference.
   - Reason: OVL_RECT (K161) removes the overlap rule of a sprite when the texture rectangle and the frame rectangle do not overlap. The model of `core_random` does not know this rule and counts these sprites.
   - Solution: with OVL_RECT, the testbench accepts a counter 4 that is equal to or less than OVL_PRIMS. Without OVL_RECT, the counter must be equal.
 - **K178 A short dry decode of VIF1 and one ring message for each DMA** (2026-11-14, board, fork `407257d` and `3780feb`, bitstream VU11). They give 1.6 ms less on the emulation thread.
@@ -2165,7 +2165,7 @@ The entries from K149 are in the sequence of the work. They name the bitstream a
   - Sprite window: 1.165 M clocks (−11.1 % against VU11). Window 45 to 50 %: 1.937 M clocks (−9.8 %), the lane wait for each triangle goes from 107 to 65 clocks. Full frame: 9.212 M clocks (−6.7 % against VU11, 9.875 M). The memory is equal in all runs. Random sprites: 32 of 32 PASS.
   - Model of the setup (`ttmodel.py`, window 45 to 50 %): a setup of 17 clocks in place of 41 clocks gives −6 % of the chain clocks. A setup of 0 clocks gives −8.8 %. The real gain is about 2 to 3 %. Thus the faster setup of `gs_tri_dda` has a small gain now.
 - **K185 With VU1_EN, gs_top_core_tb must not wait for GIF idle while a packet is open** (2026-11-14, Sim).
-  - Symptom: the test `gstopvu1` of `make sim` (commit `8204fee`) did not stop. Phase 1 and the display compare were correct (0 pixels differ). Then the testbench waited without end.
+  - Symptom: the test `gstopvu1` of `make sim` (commit `-`) did not stop. Phase 1 and the display compare were correct (0 pixels differ). Then the testbench waited without end.
   - Reason: the event tests E4 and E8 send an open packet (a tag with 20 loops and only one quadword). Then they wait for GIF idle before the reset. `vu1_port` sends each packet as a PASS command. It stays busy (`o_busy`) until all quadwords of the packet came. Thus GIF idle never comes. The header of `vu1_port` permits a GIF reset only at the end of a packet.
   - Solution: the testbench runs E4 and E8 only without VU1_EN. The test `gstop` without VU1 still runs them.
 - **K186 PGO with a profile of the fight gives 2.64 ms less on the emulation thread** (2026-11-14, board, fork `e641932`, bitstream VU11).
@@ -2316,7 +2316,7 @@ The entries from K149 are in the sequence of the work. They name the bitstream a
   - Sign read: VF9 is zero there, thus the product is a zero, and only the sign of VF5 counts. The control compares the sign at the commit. Rollbacks 275 to 49, clocks 600958 to 444595.
   - Flags: the random chains of `vu1_vectors` (CHAIN argument) found a read of old flags after the commit. Fix: at the commit the younger core gets the flags of the older core for the parts that are not its own (`vu_flags` `i_fold_we`). After the fix: 20 chain runs of 600 programs PASS, also with output stops and a lane table of 2 entries.
   - Results (`vu1_dual_tb`, EXACT false, LEAN): serial 688283 clocks (78054 clocks of drain and copy), parallel 444595 clocks. Also 49 rollbacks, 19519 clocks of predictor wait, 83854 clocks of copy. `c_ferr` = 0.
-  - V1.4 (commit `a5fcbfd`): `vu1_port` generic `DUAL` (needs `DOVL`). `vu1_port_tb` with and without `DUAL` PASS. `gs_top_core_tb` with draw-vu1 (one core, DOVL, DUAL): GS memory and picture equal to the reference.
+  - V1.4 (commit `-`): `vu1_port` generic `DUAL` (needs `DOVL`). `vu1_port_tb` with and without `DUAL` PASS. `gs_top_core_tb` with draw-vu1 (one core, DOVL, DUAL): GS memory and picture equal to the reference.
   - OOC of `vu1_dual` (EXACT false, LEAN, 150 MHz, xczu7ev-2): 94.8 k LUTs, WNS −8.168 ns. Worst path: `first_reg(cp_todo)`, the read multiplexer of the older core and the write port of the younger core in one clock.
   - Fix 1: the register copy (P_RCOPY) and the sign test (P_SCHK) have two stages now (`cp_n`, `cp_m`, `sc_n`, `sc_m`). WNS −5.307 ns. Next worst path: `pair_c` of a core, the combinational `conf_y` and the next state of P_DRAIN and P_HOLD (40 logic levels).
   - Fix 2: P_DRAIN and P_HOLD read only the register `rb(y)`. P_SCHK also reads `rb(y)`, thus a conflict in the last clock of P_HOLD still gives a rollback. Fight record 445161 clocks, 49 rollbacks, 20 chain runs PASS.

@@ -152,7 +152,7 @@ def main():
             manifest["results"].append(result)
             print(json.dumps(result), flush=True)
         # Real-child QUAD chain. Preserve the original source for the A/B run.
-        # A baseline after a4549cc also needs the compact filter units. Older baselines do not have them.
+        # A baseline with the compact filter (GS_TEX_COMPACT) also needs the compact filter units. Older baselines do not have them.
         compact_sources = []
         for name in ("gs_texlin_math", "gs_texlin_compact"):
             relative = f"firmware/recomp/hdl/gs/{name}.vhd"

@@ -7,7 +7,7 @@ Device: XCZU7EV-FFVC1156-2-E (ZCU106), Vivado 2025.2
 
 This file is the reference for the performance work of the GS and of VU1. It gives the present state, the
 history of the bitstreams, the method and the next steps. Git keeps the analysis of the earlier bitstreams
-(M10e and before, commit `b0c8863` and earlier, file `PLAN_PERFROMANCE.md`). `KNOWLEDGE.md` keeps the rules
+(M10e and before, commit `-` and earlier, file `PLAN_PERFROMANCE.md`). `KNOWLEDGE.md` keeps the rules
 that each step gave (K116 to K137). The text follows ASD-STE100.
 
 Sections 1, 11, 12 and 13 give the present state and the remaining work. Sections 2 to 10 are the record of the
@@ -48,7 +48,7 @@ The target mode is t1.
 ## 1. State and target
 
 Status 2026-11-18. The fight of GoW2 (frames 9500 to 11200) is the workload. The title menu and the intro video
-values of the earlier bitstreams are in the git history of this file (commit `610f88f` and before).
+values of the earlier bitstreams are in the git history of this file (commit `-` and before).
 
 | Item | Value | Level |
 |---|---|---|

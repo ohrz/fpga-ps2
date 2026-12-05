@@ -37,7 +37,7 @@ RECOMP_HOSTNAME			:= recomp-zcu106
 # The boot menu entry (netboot/uEnv-recomp.txt) needs the HDMI files. Without them, boot the base
 # system with the U-Boot commands that tftpboot shows.
 RECOMP_TFTP_FILES		:= kernel/Image kernel/$(KERNEL_DTB)
-# PL design of boot menu entry 8: zcu106_hdmi (HDMI design of the base system, default) or zcu106_hdmi_gs
+# PL design of boot menu entry 3: zcu106_hdmi (HDMI design of the base system, default) or zcu106_hdmi_gs
 # (HDMI design plus the FPGA GS, PLAN M5ak). Each design has a bitstream and a DTB (KNOWLEDGE K66).
 # Example: PLATFORM=zcu106 FLOW=netboot RECOMP_DESIGN=zcu106_hdmi_gs make tftpboot
 RECOMP_DESIGN			?= zcu106_hdmi

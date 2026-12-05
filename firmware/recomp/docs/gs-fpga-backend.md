@@ -277,7 +277,7 @@ For gskit-basic, draw-vu1 (PATH1 and PATH3), libgs-doublebuffer, graph, gskit-cl
 
 1. Build: `PLATFORM=zcu106 FLOW=recomp make relink` (4.2).
 2. Copy the programs of `relink/aarch64` and the game folders to `/var/tmp/hb` of the NFS root.
-3. Ask who uses the ZCU106. Get the approval for the boot.
+3. Connect the serial console and the HDMI monitor of the ZCU106.
 4. Boot `zcu106_hdmi_gs` as in K67 with bitstream 3 and `video=HDMI-A-1:720x576@50`. Mount debugfs.
 5. Run `PS2_GS=fpga-mirror PS2_GS_FPGA_COMPARE=60 PS2_GS_FPGA_SHOW=none ps2run ... --frames 600`.
 6. Make sure that each compare line says "GS memory equal".

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 import subprocess
@@ -47,9 +48,9 @@ def main():
         target = snapshot / (Path(name).name+".vhd")
         target.write_bytes((src / (name+".vhd")).read_bytes())
         sources.append(target)
-    # Pin the original cache, not the newly edited wrapper, for A/B measurements.
+    # Pin the original cache (revision GS_TEXC_BASELINE, default HEAD), not the newly edited wrapper, for A/B measurements.
     baseline = snapshot / "gs_texc_original.vhd"
-    baseline.write_bytes(subprocess.check_output(["git", "show", "a4549cc:firmware/recomp/hdl/gs/gs_texc.vhd"], cwd=root))
+    baseline.write_bytes(subprocess.check_output(["git", "show", os.environ.get("GS_TEXC_BASELINE", "HEAD") + ":firmware/recomp/hdl/gs/gs_texc.vhd"], cwd=root))
     mapping = f"--map=original:{out / 'original'}"
     run(["nvc", "--std=2008", f"--work=original:{out / 'original'}", "-a", baseline,
          snapshot / "gs_texc_tb.vhd"], "original-analysis")

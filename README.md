@@ -27,11 +27,11 @@ fpga-ps2 here, not to the other projects.
 | Item | State |
 |---|---|
 | Board | AMD ZCU106 (Zynq UltraScale+ XCZU7EV) only. Other boards are not supported now. |
-| Tested game | God of War II, NTSC-U (SCUS_974.81). The tests use this game only. |
+| Tested game | God of War II (SCUS_974.81, NTSC). The tests use this game only. |
 | Other tests | ps2sdk samples and gsKit examples (homebrew), ps2autotests (qemu) |
 | Picture | HDMI 640x480 at 60 Hz (NTSC) or 720x576 at 50 Hz (PAL) |
 | Sound | HDMI audio of the ZCU106 (ALSA) |
-| Input | USB keyboard or USB game controller on the board (Linux evdev) |
+| Input | keyboard or game controller through Linux evdev (K81) |
 | Speed | Not real time yet. The game runs with fewer pictures each second (section [Results](#results)) |
 | Maturity | Experimental. The bitstream of the results does not meet the timing (see below) |
 
@@ -101,7 +101,7 @@ are not in the repository. Details and the history are in [PLAN_PERFORMANCE.md](
 | Workload | Bitstream | Result | Evidence |
 |---|---|---|---|
 | Title menu, vsyncs 1500 to 5500 | VU41 | 20.29 to 20.30 ms for each vsync. The GS is the limit (K266) | hardware, 3 runs |
-| Fight, frames 9500 to 11200 | VU44 | 28.11 to 28.17 ms for each frame. 8 of 8 pictures equal to the x86-64 run, EE cycles equal (K292) | hardware |
+| Fight, frames 9500 to 11200 | VU44 | 28.09 to 28.12 ms for each frame. 8 of 8 pictures equal to the reference pictures of the CPU GS, EE cycles equal (K292) | hardware, 3 runs |
 | Menu and fight in real time (`PS2_EE_SCALE=auto`) | VU24 | 16.68 ms for each vsync, about 20 game pictures each second, sound correct (K222 to K224) | hardware |
 | Target | | 16.67 ms for each frame (60 pictures each second) | |
 
@@ -169,7 +169,7 @@ fpga-ps2 uses the projects that follow. The flows clone them at pinned revisions
 | [paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs) | Hans-Kristian Arntzen and contributors | the model for the GS interface of the runtime (read only, no code copied) |
 | [ps2sdk](https://github.com/ps2dev/ps2sdk), [gsKit](https://github.com/ps2dev/gsKit), [ps2dev](https://github.com/ps2dev/ps2dev) | the ps2dev community | the homebrew samples and examples, the Docker image of the toolchain |
 | [ps2autotests](https://github.com/unknownbrackets/ps2autotests) | Unknown W. Brackets and contributors | tests of the PS2 hardware for the runtime |
-| [linux-xlnx](https://github.com/Xilinx/linux-xlnx), [hdmi-modules](https://github.com/Xilinx/hdmi-modules), [device-tree-xlnx](https://github.com/Xilinx/device-tree-xlnx), [soc-prebuilt-firmware](https://github.com/Xilinx/soc-prebuilt-firmware), [XilinxBoardStore](https://github.com/Xilinx/XilinxBoardStore) | AMD/Xilinx and the Linux community | kernel, HDMI drivers, device tree generator, boot firmware, ZCU106 board files |
+| [linux-xlnx](https://github.com/Xilinx/linux-xlnx), [hdmi-modules](https://github.com/Xilinx/hdmi-modules), [device-tree-xlnx](https://github.com/Xilinx/device-tree-xlnx), [soc-prebuilt-firmware](https://github.com/Xilinx/soc-prebuilt-firmware) | AMD/Xilinx and the Linux community | kernel, HDMI drivers, device tree generator, boot firmware, ZCU106 board files (Vivado board store) |
 | [vivado-library](https://github.com/Digilent/vivado-library) | Digilent, Inc. | IP library of the Vivado flow |
 | [ASD-STE100](https://github.com/JAICHANGPARK/ASD-STE100) | JAICHANGPARK | the rule engine of the documentation check |
 | [NVC](https://github.com/nickg/nvc), [GHDL](https://github.com/ghdl/ghdl) | Nick Gasson, Tristan Gingold and contributors | the VHDL simulators of the testbenches |

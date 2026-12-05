@@ -29,7 +29,7 @@ other project:
 
 | Path | Origin | License | Text |
 |---|---|---|---|
-| `firmware/targets/zcu106/board_files/zcu106/2.6/` | AMD board files of the ZCU106 ([XilinxBoardStore](https://github.com/Xilinx/XilinxBoardStore)), Copyright (C) 2023 Advanced Micro Devices, Inc. | Apache-2.0 | [Apache-2.0-AMD-board-files.txt](Apache-2.0-AMD-board-files.txt) |
+| `firmware/targets/zcu106/board_files/zcu106/2.6/` | AMD board files of the ZCU106 (Vivado board store), Copyright (C) 2023 Advanced Micro Devices, Inc. | Apache-2.0 | [Apache-2.0-AMD-board-files.txt](Apache-2.0-AMD-board-files.txt) |
 
 ## Not included
 

@@ -316,6 +316,9 @@ entity gs_core is
     -- true (needs CHAIN, TT_PIPE and TTILE, KNOWLEDGE K263): early Z test of each tile record in gs_ttile (generic
     -- ZPRE). gs_ttile reads the Z tiles through the tile read port when gs_tile does not use it. See "Early Z test".
     TT_ZPRE     : boolean := false;
+    TT_ZPART    : boolean := false;
+    -- structure of the read request of gs_tile, the same decisions for 0 to 2 (M14-T1)
+    TILE_RQ     : natural range 0 to 2 := 0;
     -- simulation only (needs TTILE): file name of the probe T trace, "" is no trace. See "Probe T".
     PROBE_T     : string := "";
     -- simulation only: file name of the probe P trace (one line for each primitive), "" is no trace. See "Probe P".
@@ -2484,7 +2487,7 @@ begin
                       (zte_sel = '0' or zbuf_sel(27 downto 24) = x"0" or zbuf_sel(27 downto 24) = x"1") else '0';
   g_tile : if TILE generate
     u_tile : entity work.gs_tile
-      generic map (PIX_SHORT => PIX_SHORT, CHAIN => CHAIN, TCOPY => TCOPY)
+      generic map (PIX_SHORT => PIX_SHORT, CHAIN => CHAIN, TCOPY => TCOPY, TILE_RQ => TILE_RQ)
       port map (
         clk => clk, rst => i_reset,
         i_start => tle_start, i_en => '1', i_x0 => tle_sx0, i_x1 => tle_sx1, i_y0 => tle_sy0, i_y1 => tle_sy1,
@@ -2599,7 +2602,7 @@ begin
       report "gs_core: TTILE needs TILE, TRI_FIXED, TEX_LINE, LIN_FIXED, LIN_DIRECT, LIN_SHORT and LIN_FASTSUB" severity failure;
     u_ttile : entity work.gs_ttile
       generic map (TEX_COMPACT => TEX_COMPACT, LIN_FIXED => LIN_FIXED, LANES => TT_LANES, CHAIN => CHAIN, CP_EARLY => CHF_COPY, SET_BITS => TT_SET_BITS,
-                   PREF => TT_PREF, LOOK => TT_LOOK, SBUF => TT_SBUF, ZPRE => TT_ZPRE)
+                   PREF => TT_PREF, LOOK => TT_LOOK, SBUF => TT_SBUF, ZPRE => TT_ZPRE, ZPART => TT_ZPART)
       port map (
         clk => clk, rst => i_reset,
         i_tr_valid => dtr_valid, o_tr_ready => dtr_ready, i_tr_x => dtr_x, i_tr_y => dtr_y, i_tr_mask => dtr_mask,

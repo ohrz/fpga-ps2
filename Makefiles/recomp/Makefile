@@ -214,6 +214,8 @@ CORE_CPY_SEEDS	?= $(if $(filter quick,$(SIM_LEVEL)),1 2,1 2 3 4)
 # triangles with Z (4127, 20511). Seed 1 of bit 17 removes no record, thus the quick level uses the seeds 2 and 3.
 CORE_ZP_FEAT	?= 131089 131103 4127 20511
 CORE_ZP_SEEDS	?= $(if $(filter quick,$(SIM_LEVEL)),2 3,1 2 3 4)
+# The early Z cases also use the tile requests with the conflict table (TILE_RQ). The other loops keep the old form.
+CORE_ZP_GEN	?= -gTILE_RQ=2
 CORE_SPR_LANES	?= 2 4
 CORE_TTL_GEN	?= -gTRI_FIXED=true -gTRI_COV=true -gTEX_LINE=true -gDUAL_WR=true -gTEX_COMPACT=true -gFAST_FP=true -gLIN_FIXED=true	\
 			   -gLIN_DIRECT=true -gLIN_FASTSUB=true -gLIN_SHORT=true -gPIX_SHORT=true -gSB_FAST=true -gTILE=true -gTTILE=true
@@ -938,7 +940,9 @@ sim: x86-runtime
 		"-gVECTORS=seed1.txt -gFLFAST=true -gEITER=3 -gLDFAST=true -gLHAZ=true"						\
 		"-gVECTORS=seed2.txt -gEITER=3 -gLDFAST=true -gLHAZ=true -gRDY_PCT=100"						\
 		"-gVECTORS=seed1.txt -gFLFAST=true -gFLNEXT=true -gEITER=3 -gLDFAST=true -gLHAZ=true"				\
-		"-gVECTORS=seed2.txt -gFLFAST=true -gFLNEXT=true -gQFAST=true -gRDY_PCT=100"; do					\
+		"-gVECTORS=seed2.txt -gFLFAST=true -gFLNEXT=true -gQFAST=true -gRDY_PCT=100"						\
+		"-gVECTORS=seed1.txt -gFLFAST=true -gFLNEXT=true -gEITER=3 -gLDFAST=true -gLHAZ=true -gHZLOC=true"		\
+		"-gVECTORS=seed2.txt -gFLFAST=true -gFLNEXT=true -gQFAST=true -gEITER=3 -gLDFAST=true -gLHAZ=true -gHZLOC=true -gRDY_PCT=100"; do					\
 		n=$$((n+1)); $(GHDL) -r $(GHDL_FLAGS) vu1_core_tb $$c > vu1_cfg$$n.log 2>&1					\
 			&& echo "PASS vu1_core cfg $$n ($$c): $$(grep -o '[0-9]* programs, [0-9]* pairs in [0-9]* clocks ([0-9]* to the ends of the programs), [0-9]* XGKICK packets' vu1_cfg$$n.log)"	\
 			|| { echo "FAIL vu1_core cfg $$n (log $(HDL_OUT)/vu1/vu1_cfg$$n.log)"; exit 1; };			\
@@ -977,6 +981,7 @@ sim: x86-runtime
 		"-gDOVL=true -gVFAST=127 -gVPER_PS=6250 -gVLD_PCT=100 -gRDY_PCT=20 -gSEED=11" "-gDOVL=true -gVFAST=127 -gSEED=12"	\
 		"-gDOVL=true -gPB_LOG2=4" "-gDOVL=true -gPB_LOG2=3 -gVFAST=127 -gVPER_PS=6250 -gVLD_PCT=100 -gRDY_PCT=20 -gSEED=13"	\
 		"-gDOVL=true -gPB_LOG2=12 -gVFAST=127 -gSEED=14" "-gDOVL=true -gPB_LOG2=5 -gVPER_PS=4000 -gVLD_PCT=30 -gSEED=15"	\
+		"-gDOVL=true -gPF_REG=true" "-gDOVL=true -gPB_LOG2=12 -gPF_REG=true -gVFAST=255 -gVPER_PS=6250 -gVLD_PCT=100 -gRDY_PCT=20 -gSEED=16"	\
 		"-gDOVL=true -gDUAL=true"												\
 		"-gDOVL=true -gDUAL=true -gVPER_PS=6667 -gVLD_PCT=100 -gRDY_PCT=20 -gSEED=7" "-gDOVL=true -gDUAL=true -gVPER_PS=4000 -gVLD_PCT=30 -gSEED=5"; do										\
 		n=$$((n+1)); $(GHDL) -r $(GHDL_FLAGS) vu1_port_tb $$c > vu1_port_cfg$$n.log 2>&1				\
@@ -1344,7 +1349,7 @@ sim: x86-runtime
 		for f in work work-obj08.cf .nvc-gen-gs_core_tb; do							\
 			if [ -e $(HDL_OUT)/core/$$f ]; then cp -a $(HDL_OUT)/core/$$f $$d/lib/; fi;				\
 		done;												\
-		( cd $$d/lib && $(GHDL) -r $(GHDL_FLAGS) --ieee-asserts=disable gs_core_tb $(CORE_GEN) $(CORE_TTL_GEN) $(CORE_SPR_GEN) -gTCOPY=true -gTT_ZPRE=true -gTT_SPAN=true -gTT_COV2=true -gTT_LANES=$$ln -gTT_SET_BITS=$$((ln + 3)) -gTT_CT16=true -gTT_PREF=true -gTT_LOOK=16 -gTT_SBUF=true -gXF_GROUP=true -gTT_SBOX=true -gTEX_LOOK=16 -gSTIM=$$d/core_stimulus.txt -gMEMOUT=$$d/core_memory.txt	\
+		( cd $$d/lib && $(GHDL) -r $(GHDL_FLAGS) --ieee-asserts=disable gs_core_tb $(CORE_GEN) $(CORE_TTL_GEN) $(CORE_SPR_GEN) $(CORE_ZP_GEN) -gTCOPY=true -gTT_ZPRE=true -gTT_SPAN=true -gTT_COV2=true -gTT_LANES=$$ln -gTT_SET_BITS=$$((ln + 3)) -gTT_CT16=true -gTT_PREF=true -gTT_LOOK=16 -gTT_SBUF=true -gXF_GROUP=true -gTT_SBOX=true -gTEX_LOOK=16 -gSTIM=$$d/core_stimulus.txt -gMEMOUT=$$d/core_memory.txt	\
 			-gMEM_READY=1 -gREFMEM=$$d/ref.mem -gOVL_PRIMS=$$(cat $$d/ref.ovl) > $$d/gs_core.log 2>&1 )		\
 			|| { echo "FAIL gs_core zpre feat $$ft seed $$s psm $$p lanes $$ln (log $$d/gs_core.log)" > $$d/result; exit 0; };	\
 		$(HDL_OUT)/core/core_picture $$d/core_stimulus.txt $$d/core_memory.txt $$d/core.ppm > /dev/null;		\

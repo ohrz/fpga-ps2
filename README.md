@@ -101,13 +101,14 @@ are not in the repository. Details and the history are in [PLAN_PERFORMANCE.md](
 | Workload | Bitstream | Result | Evidence |
 |---|---|---|---|
 | Title menu | VU44 | 20.28 ms for each vsync. The GS is the limit (K266, K293) | hardware, 1 run |
-| Fight, frames 9500 to 11200 | VU44 | 27.02 to 27.04 ms for each frame. 8 of 8 pictures equal to the reference pictures of the CPU GS, EE cycles equal to the host (K293) | hardware, 3 runs |
+| Fight, frames 9500 to 11200 | VU44 | 26.40 to 26.41 ms for each frame. 8 of 8 pictures equal to the reference pictures, EE cycles equal to the host (K320) | hardware, 4 runs |
+| Intro video, frames 1500 to 3300 | VU44 | 24.81 to 24.90 ms for each frame (K320) | hardware, 4 runs |
 | Menu and fight in real time (`PS2_EE_SCALE=auto`) | VU24 | 16.68 ms for each vsync, about 20 game pictures each second, sound correct (K222 to K224) | hardware |
 | Target | | 16.67 ms for each frame (60 pictures each second) | |
 
-The bitstreams VU41 to VU44 are measurement bitstreams: the GS clock (200 MHz) and the VU clock (150 MHz) do not
-meet the timing (VU44: WNS −1.014 ns). They work on the test board, but this is not guaranteed.
-The CPU part of the runtime and VU1 are the limits now (`PLAN_PERFORMANCE.md`).
+The bitstreams VU41 to VU46 are measurement bitstreams: the GS clock (200 MHz) and the VU clock (160 MHz in VU44
+to VU46) do not meet the timing (VU44: WNS −1.014 ns). They work on the test board, but this is not guaranteed.
+In the fight, the CPU part of the runtime, VU1 and the GS are near their limits at the same time (`PLAN_PERFORMANCE.md`).
 
 ## Quick start
 

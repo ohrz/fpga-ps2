@@ -78,7 +78,10 @@ entity vu_lower is
     -- K252: after ILW and ILWR, the next pair waits only if its lower word can use the VI register of the load
     LDFAST : boolean := false;
     -- K253: a word waits only for a pending upper write of a lane that it reads or writes (i_pend_l)
-    LHAZ   : boolean := false
+    LHAZ   : boolean := false;
+    -- M14-T2a (needs LHAZ): the hazard of LHAZ from a compare of each stage of vu_upper with fs and ft (i_stage).
+    -- The decision is the same as with i_pend_l
+    HZLOC  : boolean := false
   );
   port (
     clk, rst     : in  std_logic;
@@ -101,6 +104,7 @@ entity vu_lower is
     i_vf_s, i_vf_t : in  std_logic_vector(127 downto 0);
     i_pend       : in  std_logic_vector(32 downto 0);
     i_pend_l     : in  std_logic_vector(131 downto 0) := (others => '0');   -- LHAZ: bit 4 k + l, lane l of register k
+    i_stage      : in  std_logic_vector(87 downto 0) := (others => '0');    -- HZLOC: the stages of vu_upper (o_stage)
     o_vfw_valid  : out std_logic;
     o_vfw_reg    : out std_logic_vector(4 downto 0);
     o_vfw_dest   : out std_logic_vector(3 downto 0);
@@ -229,6 +233,7 @@ architecture rtl of vu_lower is
   signal vi_wv   : unsigned(15 downto 0);
   signal vi_ex   : boolean;                              -- branch delay exempt
   signal vi_blk  : boolean;                              -- a VI load runs and the pair at the input must wait
+  signal hz_new, hz_old : boolean := false;              -- HZLOC: the two VF hazards (for the check in the simulation)
   signal hz_ls, hz_lt, hz_ld : std_logic_vector(3 downto 0);   -- LHAZ: the lanes that the word reads (fs, ft) and writes
   signal m_addr  : natural range 0 to 1023;
   signal vf_use_s, vf_use_t, vf_wr : boolean;
@@ -451,7 +456,24 @@ begin
     -- hazard: a VF register of the word has a pending upper write
     hz := (vf_use_s and i_pend(fs) = '1') or (vf_use_t and i_pend(ft) = '1') or
           ((k = K_LQ or vwe) and i_pend(ft) = '1');
-    if LHAZ then
+    if LHAZ and HZLOC then
+      hz := false;
+      for j in 0 to 7 loop
+        if i_stage(11 * j + 10) = '1' then
+          if unsigned(i_stage(11 * j + 9 downto 11 * j + 4)) = fs and fs /= 0 and vf_use_s and
+             (i_stage(11 * j + 3 downto 11 * j) and hz_ls) /= "0000" then hz := true; end if;
+          if unsigned(i_stage(11 * j + 9 downto 11 * j + 4)) = ft and ft /= 0 and
+             ((vf_use_t and (i_stage(11 * j + 3 downto 11 * j) and hz_lt) /= "0000") or
+              ((k = K_LQ or vwe) and (i_stage(11 * j + 3 downto 11 * j) and hz_ld) /= "0000")) then hz := true; end if;
+        end if;
+      end loop;
+      -- synthesis translate_off
+      hz_new <= hz;
+      hz_old <= (vf_use_s and (i_pend_l(4 * fs + 3 downto 4 * fs) and hz_ls) /= "0000") or
+                (vf_use_t and (i_pend_l(4 * ft + 3 downto 4 * ft) and hz_lt) /= "0000") or
+                ((k = K_LQ or vwe) and (i_pend_l(4 * ft + 3 downto 4 * ft) and hz_ld) /= "0000");
+      -- synthesis translate_on
+    elsif LHAZ then
       hz := (vf_use_s and (i_pend_l(4 * fs + 3 downto 4 * fs) and hz_ls) /= "0000") or
             (vf_use_t and (i_pend_l(4 * ft + 3 downto 4 * ft) and hz_lt) /= "0000") or
             ((k = K_LQ or vwe) and (i_pend_l(4 * ft + 3 downto 4 * ft) and hz_ld) /= "0000");
@@ -802,6 +824,20 @@ begin
   g_vi : for k in 0 to 15 generate
     o_vi(16 * k + 15 downto 16 * k) <= std_logic_vector(vi(k));
   end generate;
+  -- synthesis translate_off
+  g_hzchk : if LHAZ and HZLOC generate
+    p_hzchk : process (clk)
+      variable n : natural := 0;
+    begin
+      if rising_edge(clk) and rst = '0' then
+        assert hz_new = hz_old report "vu_lower: HZLOC changes the VF hazard" severity failure;
+        if hz_new then n := n + 1; end if;
+        if hz_new and n = 1 then report "vu_lower: covered: VF hazard of HZLOC"; end if;
+      end if;
+    end process p_hzchk;
+  end generate g_hzchk;
+  -- synthesis translate_on
+
   -- Data memory (block RAM template): port A has the address of the memory word (mem_use = 1) or of the host port. It
   -- writes the lanes of SQ, SQI, SQD, ISW and ISWR (or the full host word) and gives a registered read. Port B gives
   -- the registered read of vu_xgkick. A word reads and writes in different clocks, thus the read mode has no effect.

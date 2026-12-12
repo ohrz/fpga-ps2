@@ -16,6 +16,7 @@ Run all commands from the root of the repository.
 
    Step 11 of the check examines the Markdown files with the ASD-STE100 rules (needs `node`).
    To examine one file, run `node firmware/recomp/scripts/ste-check.mjs FILE.md`. Add `--all` to see the notes.
+   Step 12 checks the fight report with synthetic data. See [M14-R1a](../PLAN_PERFORMANCE.md#r1a) for the local archive test.
 
 3. Load the Xilinx environment before each build:
 
@@ -172,6 +173,24 @@ The option `--guard-groups` (with `--hot-split`) gives one range guard to a grou
 2. Make a new PGO profile for these units (procedure above). The profile of units without `--hot-split` does not apply. The option `--guard-groups` does not change the function hash, thus it keeps the profile.
 3. Disassemble the program. Make sure that the hot functions have no call of a slow path (`ps2::ld*_slow`, `ps2::st*_slow`).
 
+The option `--preempt-exit` (with `--hot-split`) moves the preemption check of a back edge out of the loop of a hot function (K307).
+It changes the function hash. Make a new PGO profile for these units.
+
+The option `--long-groups` (with `--hot-split`) keeps more integer lines in a group of VU0 macro operations, thus the group sets the FPCR mode fewer times (K309).
+It changes the function hash. Make a new PGO profile for these units.
+
+The option `--leaf-functions N` (with `--hot-split` and `--local-budget`) gives each small leaf function with a direct call its own host function (K313).
+N is the maximum number of lines of the leaf. The direct calls go to the new function. It changes the function hash. Make a new PGO profile for these units.
+
+The option `--unit-cc` puts the macro `PS2_UNIT_CC` on the unit functions (K315).
+With the cmake option `-DPS2_PRESERVE_NONE=ON` the macro is the calling convention `preserve_none`. This needs clang 19 or later.
+`gow2-board-build.sh` uses clang 20 with `-DPS2_PRESERVE_NONE=ON` by default (K318). Thus the units need `--unit-cc`.
+To make the clang 20 in `firmware/build/zcu106/recomp/clang20`, run `firmware/recomp/scripts/clang20.sh`. It needs no sudo.
+Make the profile with `clang20/bin/llvm-profdata-20`. For clang 18 and units without `--unit-cc`, read the head of `gow2-board-build.sh`.
+
+The option `--vec-copies` writes each copy of a whole register (QMTC2, QMFC2, the copies of a deferred segment) through the vector field `.ub16` (K320).
+A copy of the union is a 16-byte `memcpy`, and the next operation then loads the register from memory again. It changes the function hash. Make a new PGO profile for these units.
+
 The option `--defer-high` (with `--hot-split`) checks the high results of the VU0 macro operations one time for each segment (K275).
 It changes the function hash. Make a new PGO profile for these units.
 With `PS2_VU0_MACRO_FLAGS=1` each deferred segment runs two times. The result is correct, but slower.
@@ -217,7 +236,7 @@ The simulator is nvc 1.23.1 (LLVM 18) in `/usr/local` if it is installed, else G
 
        PLATFORM=zcu106 FLOW=recomp make sim
 
-   To use GHDL, add `GHDL=ghdl` to the command.
+   For M14, use nvc (D9). Add `GHDL="$PWD/firmware/recomp/scripts/nvc-ghdl.sh"` to require nvc.
 
    The default level is `SIM_LEVEL=quick`: 10 percent of the random vectors and short lists of dumps (KNOWLEDGE K98).
    Before a bitstream, run the full level:

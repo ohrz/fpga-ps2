@@ -21,6 +21,7 @@
 #                    ALSA plugins null and file (x86-64, needs libasound.so.2, no sound card)
 #                11. ASD-STE100 check of the Markdown files (ste-check.mjs, PLAN D5 and O2, needs
 #                    node and the clone _Checkouts/ASD-STE100)
+#                12. synthetic tests of the fight report (M14-R1a)
 #               Exit code 1 and one FAIL line for each problem.
 #               Environment: XILINX_VIVADO (default /opt/Xilinx/2025.2/Vivado, the script uses only
 #               the version), SHELLCHECK=0 does not run shellcheck.
@@ -213,5 +214,8 @@ else
         failed "ASD-STE100 check (node firmware/recomp/scripts/ste-check.mjs FILE.md)"; grep -v '^PASS' "$tmp/ste.log" | head -40 | sed 's/^/      /'
     fi
 fi
+
+echo "== 12. fight report (synthetic logs and counters)"
+python3 firmware/recomp/scripts/test_p60_report.py || failed "fight report"
 
 if [ $fail = 0 ]; then echo "SELFCHECK PASS"; else echo "SELFCHECK FAIL"; exit 1; fi

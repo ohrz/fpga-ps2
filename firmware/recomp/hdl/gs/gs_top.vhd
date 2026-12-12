@@ -283,6 +283,9 @@ entity gs_top is
     TCOPY        : boolean := false;
     -- true (KNOWLEDGE K263): early Z test of each tile record in gs_ttile (generic TT_ZPRE of gs_core)
     TT_ZPRE      : boolean := false;
+    TT_ZPART     : boolean := false;
+    -- structure of the read request of gs_tile, the same decisions for 0 to 2 (M14-T1)
+    TILE_RQ      : natural range 0 to 2 := 0;
     -- true (KNOWLEDGE K266): gs_tri_cov scans in each tile line only the columns of the triangle (generic TT_SPAN of gs_core)
     TT_SPAN      : boolean := false;
     -- true (KNOWLEDGE K232): a PRIM write with the same value does not end a tile chain (generic CH_PRIM of gs_core)
@@ -297,6 +300,7 @@ entity gs_top is
     VU1_EN       : boolean := false;
     -- depth of the PATH1 FIFO of vu1_port: 2 ** VU_PF_LOG2 quadwords (only with VU1_EN)
     VU_PF_LOG2   : positive := 11;
+    VU_PF_REG    : boolean := false;                     -- output register of this FIFO (M14-T1d)
     -- true (KNOWLEDGE K171, only with VU1_EN): overflow ring of the PATH1 FIFO in DDR (vu_p1ddr, AXI master m_p1_axi),
     -- 2 ** VU_P1_LOG2_BLK blocks of 256 bytes at VU_P1_BASE
     VU_P1_DDR      : boolean := false;
@@ -309,7 +313,7 @@ entity gs_top is
     -- faster VU1 core (KNOWLEDGE K243, K244, K249, K251 to K253): the sum of 1 (vu_fmac with 4 clocks), 2 (divide unit
     -- with radix 4), 4 (flag words), 8 (EFU), 16 (wait after ILW), 32 (VF hazards for each lane) and 64 (early MAC and
     -- the lookup for the next pair, K281), VFAST of vu1_port
-    VU_FAST        : natural range 0 to 127 := 0;
+    VU_FAST        : natural range 0 to 255 := 0;
     -- pass buffer of vu1_port (KNOWLEDGE K292, needs VU_DOVL, not VU_DUAL): 0 off, else 2 ** VU_PB_LOG2 - 1 quadwords
     VU_PB_LOG2     : natural := 0;
     -- memory clear (MEM_CTRL bit CLEAR)
@@ -618,9 +622,9 @@ architecture rtl of gs_top is
   signal core_idle_raw : std_logic;                      -- o_idle of gs_core (CORE_STATUS)
   -- vu1_port (firmware/recomp/hdl/vu) as a component: a design without VU1_EN does not need the VU sources
   component vu1_port is
-    generic (PF_LOG2 : positive := 11; P1_DDR : boolean := false;
+    generic (PF_LOG2 : positive := 11; PF_REG : boolean := false; P1_DDR : boolean := false;
              P1_BASE : std_logic_vector(31 downto 0) := x"71000000"; P1_LOG2_BLK : positive := 16;
-             DOVL : boolean := false; DUAL : boolean := false; VFAST : natural range 0 to 127 := 0;
+             DOVL : boolean := false; DUAL : boolean := false; VFAST : natural range 0 to 255 := 0;
              PB_LOG2 : natural := 0);
     port (
       clk, rst    : in  std_logic;
@@ -1112,7 +1116,7 @@ begin
 
     g_vu1 : if VU1_EN generate
       u_vu1 : vu1_port
-        generic map (PF_LOG2 => VU_PF_LOG2, P1_DDR => VU_P1_DDR, P1_BASE => VU_P1_BASE, P1_LOG2_BLK => VU_P1_LOG2_BLK,
+        generic map (PF_LOG2 => VU_PF_LOG2, PF_REG => VU_PF_REG, P1_DDR => VU_P1_DDR, P1_BASE => VU_P1_BASE, P1_LOG2_BLK => VU_P1_LOG2_BLK,
                      DOVL => VU_DOVL, DUAL => VU_DUAL, VFAST => VU_FAST, PB_LOG2 => VU_PB_LOG2)
         port map (
           clk => clk, rst => rst, vclk => vclk, i_tag_reset => r_gif_unp_rst,
@@ -1164,6 +1168,8 @@ begin
                    XF_GROUP => XF_GROUP, TT_SBOX => TT_SBOX and TTILE_ON, TT_SUFAST => TT_SUFAST, TT_COV2 => TT_COV2, CH_PRIM => CH_PRIM and TT_CHAIN and TTILE_ON,
                    TCOPY => TCOPY and TILE_ON and TTILE_ON,
                    TT_ZPRE => TT_ZPRE and TT_PIPE and TT_CHAIN and TILE_ON and TTILE_ON and TRI_FIXED_ON,
+                   TT_ZPART => TT_ZPART,
+                   TILE_RQ  => TILE_RQ,
                    TT_SPAN => TT_SPAN and TTILE_ON and TRI_FIXED_ON,
                    XF_TILE => XF_TILE and TILE_ON, CH_FAST => CH_FAST)
       port map (

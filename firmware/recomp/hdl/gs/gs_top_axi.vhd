@@ -95,16 +95,20 @@ entity gs_top_axi is
     CH_PRIM      : boolean := false;                     -- true: a PRIM write with the same value keeps the tile chain (K232)
     TCOPY        : boolean := false;                     -- true: gs_tile copies the texels of a SPRITE with a scale of 1 (K256)
     TT_ZPRE      : boolean := false;                     -- true: early Z test of each tile record in gs_ttile (K263)
+    TT_ZPART     : boolean := false;
+    -- structure of the read request of gs_tile, the same decisions for 0 to 2 (M14-T1)
+    TILE_RQ      : natural range 0 to 2 := 0;
     TT_SPAN      : boolean := false;                     -- true: span scan of gs_tri_cov in the tile mode (K266)
     XF_TILE      : boolean := false;                     -- true: aligned PSMCT32 IMAGE transfers through the tile lane (K233)
     CH_FAST      : natural range 0 to 7 := 0;            -- faster tile chain (K239): 1 early plane copy, 2 short decision, 4 pops
     VU1_EN       : boolean := false;                     -- true: VU1 in the GIF stream (vu1_port), needs vclk
+    VU_PF_REG    : boolean := false;                     -- output register of the PATH1 FIFO of vu1_port (M14-T1d)
     VU_PF_LOG2   : positive := 11;                       -- depth of the PATH1 FIFO of vu1_port: 2 ** VU_PF_LOG2
     VU_P1_DDR    : boolean := false;                     -- true: overflow ring of the PATH1 FIFO in DDR (m_p1_axi, K171)
     VU_P1_LOG2_BLK : positive := 16;                     -- ring of 2 ** VU_P1_LOG2_BLK blocks of 256 bytes at 0x71000000
     VU_DOVL      : boolean := false;                     -- true: DATA commands write while a VU1 program runs (K194)
     VU_DUAL      : boolean := false;                     -- true: two VU1 cores with speculation (K202, needs VU_DOVL)
-    VU_FAST      : natural range 0 to 127 := 0;          -- faster VU1 core (K243, K244, K249, K251 to K253, K281): the sum of the VFAST values of vu1_port
+    VU_FAST      : natural range 0 to 255 := 0;          -- faster VU1 core (K243, K244, K249, K251 to K253, K281): the sum of the VFAST values of vu1_port
     VU_PB_LOG2   : natural range 0 to 13 := 0;           -- pass buffer of vu1_port (K292, needs VU_DOVL): 0 off, else 2 ** VU_PB_LOG2 - 1 quadwords
     GIF_FIFO     : natural range 32 to 1024 := 32         -- quadwords in the FIFO of gs_gifdma: GIF_FIFO / 16 open bursts of the ring reader (K278)
   );
@@ -318,11 +322,14 @@ begin
       CH_PRIM      => CH_PRIM,
       TCOPY        => TCOPY,
       TT_ZPRE      => TT_ZPRE,
+      TT_ZPART     => TT_ZPART,
+      TILE_RQ      => TILE_RQ,
       TT_SPAN      => TT_SPAN,
       XF_TILE      => XF_TILE,
       CH_FAST      => CH_FAST,
       VU1_EN       => VU1_EN,
       VU_PF_LOG2   => VU_PF_LOG2,
+      VU_PF_REG    => VU_PF_REG,
       VU_P1_DDR    => VU_P1_DDR,
       VU_P1_LOG2_BLK => VU_P1_LOG2_BLK,
       VU_DOVL      => VU_DOVL,

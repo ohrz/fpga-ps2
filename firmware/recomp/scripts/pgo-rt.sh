@@ -12,6 +12,8 @@
 #               of Ubuntu Ports (the same version as the clang of the PC). The clang of the PC has
 #               only the profile runtime for x86. Give DIR to the toolchain file as RECOMP_PGO_GEN
 #               (KNOWLEDGE K186).
+#               Environment: RECOMP_CLANG (default clang-18) is the clang of the build. RECOMP_RT_VERSION is the
+#               version of the package when the clang is not an installed package of the PC (KNOWLEDGE K315).
 # ----------------------------------------------------------------------------------
 #  Copyright (c) 2026 by OHRZ
 # ----------------------------------------------------------------------------------
@@ -20,9 +22,9 @@ dir=${1:?usage: pgo-rt.sh DIR}
 clang=${RECOMP_CLANG:-clang-18}
 major=$($clang -dumpversion | cut -d. -f1)
 pkg=libclang-rt-${major}-dev
-ver=$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)
+ver=${RECOMP_RT_VERSION:-$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)}
 if [ -z "$ver" ]; then
-	echo "ERROR: $pkg is not installed on the PC, thus its version is not known" >&2
+	echo "ERROR: $pkg is not installed on the PC, thus its version is not known (set RECOMP_RT_VERSION)" >&2
 	exit 1
 fi
 deb=${pkg}_${ver#*:}_arm64.deb

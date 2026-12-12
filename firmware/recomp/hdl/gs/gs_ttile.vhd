@@ -83,7 +83,8 @@ entity gs_ttile is
     PREF        : boolean := false;                   -- true: prefetch in the cache of each texture lane (K182)
     LOOK        : natural := 0;                       -- look ahead quads of each texture lane (gs_texlane, K183)
     SBUF        : boolean := false;                   -- line buffer of each texture lane (gs_texlane, needs LOOK > 0)
-    ZPRE        : boolean := false                    -- early Z test of each record (see above, needs CHAIN)
+    ZPRE        : boolean := false;                   -- early Z test of each record (see above, needs CHAIN)
+    ZPART       : boolean := false                    -- remove hidden pixels from a mixed record
   );
   port (
     clk         : in  std_logic;
@@ -512,7 +513,7 @@ begin
       variable bz  : unsigned(31 downto 0);
       variable w   : natural range 0 to 7;
       variable zo  : unsigned(31 downto 0);
-      variable rej : std_logic;
+      variable visible : std_logic_vector(7 downto 0);
       variable adj : signed(51 downto 0);
     begin
       if rising_edge(clk) then
@@ -619,22 +620,28 @@ begin
           rq_rd <= (rq_rd + 1) mod ND;
         end if;
         if rr_v = '1' then
-          rej := rr_ok;
+          visible := rr_m;
           for j in 0 to 7 loop
             if rr_m(j) = '1' then
               w  := word_of(j);
               zo := unsigned(rr_d(32 * w + 31 downto 32 * w));
               if i_zp_z24 = '1' then zo(31 downto 24) := x"00"; end if;
-              if i_zp_gt = '1' then
-                if not (unsigned(rr_b) <= zo) then rej := '0'; end if;
-              else
-                if not (unsigned(rr_b) < zo) then rej := '0'; end if;
+              if unsigned(rr_b) < zo or (i_zp_gt = '1' and unsigned(rr_b) = zo) then
+                visible(j) := '0';
               end if;
             end if;
           end loop;
           sl := to_integer(rr_id(3 downto 0));
           if q_id(sl) = rr_id and q_live(sl) = '1' then
-            if rej = '1' then q_st(sl) <= "10"; else q_st(sl) <= "01"; end if;
+            if rr_ok = '1' and visible = x"00" then
+              q_st(sl) <= "10";
+            else
+              q_st(sl) <= "01";
+              -- The issue step reads the old mask on this edge. Do not write a slot that leaves the queue.
+              if ZPART and rr_ok = '1' and not (sl = q_rd and load = '1') then
+                q_m(sl) <= visible;
+              end if;
+            end if;
           end if;
         end if;
 

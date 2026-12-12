@@ -62,6 +62,7 @@ entity vu1_core is
     EITER : positive := 1;         -- K251: digit steps of the EFU root and reciprocal in each clock (vu_efu ITER)
     LDFAST : boolean := false;     -- K252: after ILW and ILWR the next pair waits only if it uses the VI register
     LHAZ : boolean := false;       -- K253: VF hazards for each lane (needs LEAN)
+    HZLOC : boolean := false;      -- M14-T2a (needs LHAZ): the hazard of LHAZ for a lower word from the stages of vu_upper
     FLNEXT : boolean := false;     -- K281 (needs LEAN and FLFAST): early MAC of ADD, SUB and the conversions, lookup for the next pair
     HOVL  : boolean := false;      -- true: buffer for the host writes of the data memory, also while a program runs
     SPEC  : boolean := false;      -- true: the bitmaps and the rules of a speculative program (V1, needs HOVL)
@@ -207,6 +208,7 @@ architecture rtl of vu1_core is
   signal vs, vt : std_logic_vector(127 downto 0);
   signal pend : std_logic_vector(32 downto 0);
   signal pend_l : std_logic_vector(131 downto 0);
+  signal stage : std_logic_vector(87 downto 0);
   signal vw_v : std_logic;
   signal vw_r : std_logic_vector(4 downto 0);
   signal vw_d : std_logic_vector(3 downto 0);
@@ -296,7 +298,7 @@ begin
       o_unsup => up_uns, o_wb_valid => wb_v, o_wb_reg => wb_reg, o_wb_data => open, o_wb_mac => wb_mac,
       o_wb_flags => wb_f, o_ewb_ok => ewb_ok, o_ewb_mac => ewb_mac, o_idle => up_idle, i_ld_valid => i_h_vf_we, i_ld_reg => i_h_vf_reg, i_ld_data => i_h_vf_data, i_ld_lanes => i_h_vf_lanes,
       i_lr_s => lr_s, i_lr_t => lr_t, o_lr_s => vs, o_lr_t => vt,
-      i_lw_valid => vw_v, i_lw_reg => vw_r, i_lw_dest => vw_d, i_lw_data => vw_x, o_pend => pend, o_pend_l => pend_l, i_ld_wait => ld_reg,
+      i_lw_valid => vw_v, i_lw_reg => vw_r, i_lw_dest => vw_d, i_lw_data => vw_x, o_pend => pend, o_pend_l => pend_l, o_stage => stage, i_ld_wait => ld_reg,
       o_iss_flags => up_isf, o_clip_v => clip_v, o_clip_f => clip_f,
       o_rd_vf => up_rd_vf, o_rd_q => up_rd_q, o_rd_i => up_rd_i, o_wb_dest => wb_dest,
       o_wr_vf => up_wr_vf,
@@ -330,10 +332,10 @@ begin
   o_h_vf_rd <= vs;
 
   u_lw : entity work.vu_lower
-    generic map (POISON => SPEC, QFAST => QFAST, EITER => EITER, LDFAST => LDFAST, LHAZ => LHAZ)
+    generic map (POISON => SPEC, QFAST => QFAST, EITER => EITER, LDFAST => LDFAST, LHAZ => LHAZ, HZLOC => HZLOC)
     port map (clk => clk, rst => rst, i_valid => go and not ibit, i_skip => (go and ibit) or start, i_lo => lo,
       i_pc => std_logic_vector(cur), o_haz => lw_haz, o_busy => lw_busy, o_blk => lw_blk, o_ld_reg => ld_reg, o_q_busy => lw_qbusy, o_p_busy => lw_pbusy, o_unsup => lw_uns, o_br => lw_br,
-      o_br_target => lw_tgt, o_vf_s => vf_s, o_vf_t => vf_t, i_vf_s => vs, i_vf_t => vt, i_pend => pend, i_pend_l => pend_l,
+      o_br_target => lw_tgt, o_vf_s => vf_s, o_vf_t => vf_t, i_vf_s => vs, i_vf_t => vt, i_pend => pend, i_pend_l => pend_l, i_stage => stage,
       o_vfw_valid => vw_v, o_vfw_reg => vw_r, o_vfw_dest => vw_d, o_vfw_data => vw_x,
       o_q => q, o_stat_d => stat_d, o_r => o_r, i_top => i_top, i_itop => i_itop,
       o_kick => kick, o_kick_addr => kick_addr, i_k_addr => xk_addr, o_k_data => xk_data, o_m_addr => st_addr,

@@ -65,6 +65,18 @@ run ps2discinputtest "$build/ps2discinputtest"
 run ps2iopboundstest "$build/ps2iopboundstest"
 # the render of the sound chip against a copy of the render before the change (fork tests/spu2_render.cpp, K255)
 run ps2spu2test "$build/ps2spu2test" 5000 4
+# the page protection of the IOP code check (fork tests/iop_protect.cpp, KNOWLEDGE K317), only in the fork branches after the pin
+if [ -f tests/iop_protect.cpp ]; then
+    run iopprotect-build "$cxx" -std=gnu++20 -O1 -Iruntime/src -Iruntime/include tests/iop_protect.cpp "$build/libps2runtime.a" \
+        -lpthread -ldl -o "$build/ps2iopprotecttest"
+    run iopprotect "$build/ps2iopprotecttest"
+fi
+# the MMI operations and hld128/hst128 against the lane formulas (fork tests/mmi_neon.cpp, KNOWLEDGE K302, K319)
+run mmitest-build "$cxx" -std=gnu++20 -O2 -Iruntime/include tests/mmi_neon.cpp -o "$build/ps2mmitest"
+run mmitest "$build/ps2mmitest"
+# the four-lane VU0 macro arithmetic and the deferred segments against the scalar functions (fork tests/vu_macro_simd.cpp, K320)
+run vumacrotest-build "$cxx" -std=gnu++20 -O2 -Wno-ignored-attributes -Iruntime/include -Iruntime/src tests/vu_macro_simd.cpp -o "$build/ps2vumacrotest"
+run vumacrotest "$build/ps2vumacrotest" 200000
 run stretchtest-build "$cxx" -std=c++20 -O2 tests/stretch_test.cpp host/stretch.cpp -o "$build/stretchtest"
 run stretchtest "$build/stretchtest"
 # the ALSA sound of the run without a window (fork host/alsa_out.cpp, PLAN M7 of fpga-ps2): plugins null and file
@@ -74,7 +86,13 @@ if [ -f host/alsa_out.cpp ]; then
         -ldl -lpthread -o "$build/ps2alsatest"
     run alsatest "$build/ps2alsatest" "$work/alsatest"
 fi
-for t in analysis_tailcall elf_bss codegen_fallthrough codegen_labels codegen_delay_loop codegen_hot_split; do
+# codegen_unit_cc also compiles with preserve_none when the clang 20 of firmware/build/zcu106/recomp/clang20 is there (KNOWLEDGE K315),
+# else the test writes NOT RUN for that part
+cc19=$here/../../build/zcu106/recomp/clang20/bin/clang++-20
+[ -x "$cc19" ] && export PS2_CLANG19=$cc19
+for t in analysis_tailcall elf_bss codegen_fallthrough codegen_labels codegen_delay_loop codegen_hot_split codegen_preempt_exit codegen_long_groups codegen_leaf_functions codegen_unit_cc codegen_vec_copies; do
+    # the tests of the newer generator options are only in the fork branches after the pin (KNOWLEDGE K307, K309)
+    [ -f "tests/$t.py" ] || continue
     run "$t" python3 "tests/$t.py" --recompiler build/tools/eerecomp
 done
 # the guard pointers of --group-base at the ends of the RAM and of the scratchpad window (fork tests/hot_group_base.py)

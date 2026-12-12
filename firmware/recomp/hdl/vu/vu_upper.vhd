@@ -94,6 +94,9 @@ entity vu_upper is
     o_pend      : out std_logic_vector(32 downto 0);
     -- LHAZ: bit 4 k + l = 1: lane l of register k has a write in vu_fmac (the write-back is not in it with LBYP)
     o_pend_l    : out std_logic_vector(131 downto 0);
+    -- the same writes for each stage k = 1 .. 8 (M14-T2a), bits 11 (k - 1) + 10 .. 11 (k - 1): valid, register
+    -- (6 bits), lanes (bit l = lane l). The bits come from registers, only valid has logic. Only for LAT <= 8.
+    o_stage     : out std_logic_vector(87 downto 0);
     i_ld_wait   : in  std_logic_vector(4 downto 0) := (others => '0');   -- a lower load writes this VF in this clock
     o_iss_flags : out std_logic;     -- the instruction of this clock issues and its result sets the MAC flags
     o_clip_v    : out std_logic;     -- a CLIP issues in this clock
@@ -711,6 +714,19 @@ begin
       end loop;
     end if;
     o_pend_l <= v;
+  end process;
+  p_stage : process (all)
+    variable last : natural;
+  begin
+    o_stage <= (others => '0');
+    if LEAN_ON and LBYP then last := LAT - 1; else last := LAT; end if;
+    if LHAZ and LAT <= 8 then
+      for k in 1 to last loop
+        o_stage(11 * (k - 1) + 10) <= vl(k);
+        o_stage(11 * (k - 1) + 9 downto 11 * (k - 1) + 4) <= std_logic_vector(to_unsigned(tl(k), 6));
+        for l in 0 to 3 loop o_stage(11 * (k - 1) + l) <= dl(k)(3 - l); end loop;
+      end loop;
+    end if;
   end process;
   g_pend : for k in 0 to 32 generate
     o_pend(k) <= '1' when pend(k) /= 0 and k /= 0 and

@@ -2,7 +2,8 @@
 
 Company: OHRZ  
 Author: mr_pleasant@gmx.de  
-Date: 2026-11-21  
+Review date: 2026-12-12
+
 Device: XCZU7EV-FFVC1156-2-E (ZCU106), Vivado 2025.2
 
 This file is the reference for the performance work of the GS and of VU1. It gives the present state, the
@@ -10,8 +11,10 @@ history of the bitstreams, the method and the next steps. Git keeps the analysis
 (M10e and before, commit `-` and earlier, file `PLAN_PERFROMANCE.md`). `KNOWLEDGE.md` keeps the rules
 that each step gave (K116 to K137). The text follows ASD-STE100.
 
-Sections 1, 11, 12 and 13 give the present state and the remaining work. Sections 2 to 10 are the record of the
-earlier bitstreams (S8 to VU19). Their numbers are correct for the bitstream that they name, not for VU19.
+Start with [the measured state](#measured-state) and [the implementation plan](#implementation-plan).
+Section 22 gives the tests of the US image and the target of 60 pictures each second.
+Section 21 gives the results since the change of the image. Sections 1 to 20 give the earlier studies.
+Use each result only with its image, program and bitstream.
 
 ## 0. How to read this file
 
@@ -28,10 +31,10 @@ Each value has one of these levels. Do not mix them.
 | Host | x86-64 run of the runtime | `build/native-gow2/ps2run` of the fork |
 | Estimate | Calculation from values of other levels. No measurement | The text gives the inputs |
 
-A successful build does not prove the function. Each board run compares the pictures of 6 frames with the CPU GS on the board (`sb3/f_ref`).
+A successful build does not prove the function. The early menu tests compare 6 pictures with the CPU GS on the board (`sb3/f_ref`).
 The frames are 120, 180, 240, 300, 360 and 400, in the three thread modes.
 
-### 0.2 Workload
+### 0.2 Earlier workloads before the US image
 
 | Value | Workload |
 |---|---|
@@ -45,7 +48,7 @@ The title menu is a light workload. The fight is the reference for the game (sec
 The thread modes are `PS2_THREADS=0` (one thread, t0) and `PS2_THREADS=1` (emulation, vector units and render threads, t1).
 The target mode is t1.
 
-## 1. State and target
+## 1. State and target in November
 
 Status 2026-11-18. The fight of GoW2 (frames 9500 to 11200) is the workload. The title menu and the intro video
 values of the earlier bitstreams are in the git history of this file (commit `-` and before).
@@ -201,7 +204,7 @@ GS_URAM_CAS=4 GS_TILE=1 GS_TRI_FIXED=1 GS_TTILE=1 GS_SPR_FIXED=1 GS_TT_NOTEX=1 G
 GS_TT_PIPE=1 GS_VU1=1 GS_VU_MHZ=150 GS_OVL_RECT=1 GS_VU_PF_LOG2=14 GS_VU_P1DDR=1 GS_TEX_PREF=1 GS_TT_SET_BITS=6
 GS_TT_CT16=1 GS_TT_PREF=1 GS_TT_LOOK=16 GS_TT_SBUF=1 GS_XF_GROUP=1 GS_TEX_LOOK=16 GS_VU_DOVL=1 GS_TT_SBOX=1 GS_TT_SUFAST=0 GS_TT_COV2=1`
 
-These are the values of the bitstreams VU19 to VU24 (K200, K204, K205, K210). VU25 adds `GS_AXI_DIRECT=1` (K230). VU26 also sets `GS_TT_SUFAST=1` (K231). VU27 also sets `GS_TT_CHPRIM=1` (K232). VU28 also sets `GS_XF_TILE=1` (K233). It is not the reference bitstream. VU29 has the values of VU27 and `GS_CH_FAST=7` (K239). Its VU1 has the lower-read bypass `LBYP`, an HDL default without a build value (K240). VU30 has the values of VU29 and `GS_VU_FAST=3` (K243, K244). VU30 is the reference bitstream (K246). VU31 has the values of VU30 and `GS_VU_MHZ=160`. Its timing is not met (K248). VU42 has the values of VU41 and `GS_GIF_FIFO=128` (K279). VU43 adds `GS_VU_FAST=127` (K281). VU44 adds `GS_VU_PB_LOG2=12` (K292). VU44 is the measurement bitstream on TFTP. V4 and the fix of K208 are HDL changes without a build value. `GS_VU_DUAL` stays 0 (K202).
+These are the values of the bitstreams VU19 to VU24 (K200, K204, K205, K210). VU25 adds `GS_AXI_DIRECT=1` (K230). VU26 also sets `GS_TT_SUFAST=1` (K231). VU27 also sets `GS_TT_CHPRIM=1` (K232). VU28 also sets `GS_XF_TILE=1` (K233). It is not the reference bitstream. VU29 has the values of VU27 and `GS_CH_FAST=7` (K239). Its VU1 has the lower-read bypass `LBYP`, an HDL default without a build value (K240). VU30 has the values of VU29 and `GS_VU_FAST=3` (K243, K244). VU30 is the reference bitstream (K246). VU31 has the values of VU30 and `GS_VU_MHZ=160`. Its timing is not met (K248). VU42 has the values of VU41 and `GS_GIF_FIFO=128` (K279). VU43 adds `GS_VU_FAST=127` (K281). VU44 adds `GS_VU_PB_LOG2=12` (K292). VU45 adds `GS_TT_ZPART=1` (section 22.12). V4 and the fix of K208 are HDL changes without a build value. `GS_VU_DUAL` stays 0 (K202).
 
 `README.md` gives the meaning of each value. With `GS_NO_RX=1`, build the DTB with `GS_NO_RX=1 firmware/recomp/scripts/build-gs-dtb.sh` (K152). `GS_PERF_CLASS=1` adds the class counters of section 3.3.
 
@@ -1556,3 +1559,1026 @@ The units work at the same time, not one after the other (K290): in part B VU1_A
 - AMD UG909, Dynamic Function eXchange through ICAP for Zynq devices: https://docs.amd.com/r/2023.2-English/ug909-vivado-partial-reconfiguration/Dynamic-Function-eXchange-through-ICAP-for-Zynq-Devices
 - AMD UG909, configuration time: https://docs.amd.com/r/2020.2-English/ug909-vivado-partial-reconfiguration/Configuration-Time
 - VR-ZYCAP (ICAP 800 MB/s at 200 MHz, PCAP 256 MB/s): https://e-archivo.uc3m.es/bitstream/10016/33501/1/VR-ZYCAP_Electronics_2021.pdf
+
+## 21. Candidates after the change to the US image (2026-12-05, K293, K294)
+
+### 21.1 New base
+
+| Window | Frame | Limit | Source |
+|---|---:|---|---|
+| Fight part A, frames 9500 to 10300 | 27.18 ms | Emulation thread 26.97 ms | K294, Board |
+| Fight part B, frames 10300 to 11200 | 27.11 ms | Emulation thread 27.01 ms | K294, Board |
+| Intro video, frames 1500 to 3300 | 48.33 ms | Emulation thread 48.30 ms, IPU emulation about 41 % of it | K294, Board |
+| Title menu, vsyncs 1500 to 5500 | 20.28 ms | GS | K293, Board |
+
+Result: with the US image the emulation thread sets the fight frame in the two parts. VU1 work (section 19, D0, D-B) gives no frame gain now. The live run stops in the intro video because the IPU emulation is slow.
+
+### 21.2 Rules for this list
+
+1. Each candidate starts with a gate: a cheap measurement that can stop it.
+2. A change keeps 8 of 8 pictures equal to `sbp/f_us44a` and the EE cycles 55545314400. This is why `PS2_IOP_THREAD=1` is not used (K258).
+3. Not in this list: H1 and H7 (decision of the user), changes of `BOOT.bin` and of the SD card.
+
+### 21.3 Candidates (order of the work)
+
+| Order | Id | Unit | Idea | Gain (Estimate) | Gate | Effort |
+|---:|---|---|---|---|---|---|
+| 1 | I1 | CPU, video | Fast IPU code for the A53: NEON IDCT and NEON colour conversion, a bit reader that keeps 64 bits in a register, no exception on the usual path | Video −8 ms to −12 ms for each frame (IPU 19.7 ms of 48.3 ms, two times faster) | A host benchmark of the IPU with the bits of the video (`PS2_DUMP_IPU_BITS`): time on x86-64 and on the board, output equal before and after | Medium |
+| 2 | I2 | CPU, video | IPU on a free A53 core: the worker decodes the next command, the emulation thread waits only when it reads the IPU state or the output. The result does not depend on the time of the worker | Up to the smaller of the IPU part and the EE part (Estimate −10 ms to −15 ms) | Host counter: the EE work between the start of a command and the first read of its state. Without EE work between them, there is no overlap | Medium |
+| 3 | I3 | CPU, video | Spin skip for the 14 wait loops of the MPEG library (IPU busy, DMA channel 9 to the scratchpad), as for the vsync wait (K198) | At most about 8 % of the video frame: the loops run in `unit_006C_slow` with `slow_ld32` and `ipu::read32` (K294) | Host counter: the passes of these loops for each video frame | Small |
+| 4 | C1 | CPU, fight | Code prefetch by a helper thread: the fight frames repeat the same path through the units. A thread on a free core loads the code lines of the next units into the shared L2. The thread changes no state | Code lines are about 44 % of the L2 refills, and the L2 misses are 45 % to 50 % of the thread time (K245). Half of the code misses: −2 ms to −3 ms | (a) Board benchmark: core 1 loads a code line, core 0 calls it: the time must be near an L2 hit (30 ns to 75 ns, not 182 ns). (b) Host count: the same order of units in the frames of the fight | Medium |
+| 5 | C2 | FPGA, fight | GS memory in the PL DDR4 (2 GB, 64 bits, `ddr4_sdram` of the board file) with a MIG. The GS traffic leaves the PS DDR, and the CPU loads have less wait | Up to about 3 ms (K267: a CPU load needs 142.5 ns with the board idle and 167 ns to 170 ns in the fight) | (a) `vb/l2bench chase` on a free core: board idle, the video (GS idle, CPU busy) and the title menu (GS busy). (b) The area of a MIG against the route limit of VU44 (180.7 k LUTs, 296.5 of 312 BRAM tiles) | Large |
+| 6 | C3 | CPU, fight | Fewer copies of the VIF1 data (copy thread, vector thread, rings): less DDR traffic and fewer L2 lines of the other threads | Not known | L2 refills of the emulation thread (`vb/perfcnt`) with `PS2_VIF_COPY=0` and `1`. K181: a copy with `stnp` was slower | Medium |
+| 7 | I4 | FPGA, video | An MPEG-2 unit (VLC, IDCT, colour conversion) in the PL. VU1 has no work in the video, thus a DFX region can change between VU1 and the MPEG unit (section 20) | Video IPU part to near zero | Only if I1 to I3 do not give 16.67 ms. Then step D2 of section 20.4 | Very large |
+| 8 | C4 | CPU, fight | The hottest code or data lines in the free OCM (168 KiB, K283) | Not known | The load time of the OCM from the A53. It needs a cached map of the OCM in Linux | Medium |
+
+### 21.4 Results (2026-12-05)
+
+| Id | State | Result |
+|---|---|---|
+| I0 | Done (board) | Reproducible build `gow2-board-build.sh` with a profile of the fight and the video. Video 48.44 ms to 38.29 ms. Fight 0.16 ms slower than `p61t` (K295) |
+| I1 | Step 1 done (board) | NEON colour conversion: video 38.29 ms to 37.38 ms (K295). Fork `94795a6` |
+| C1 | Stopped | Gate (a) passed, but a keeper thread makes the fight 0.9 ms to 3.7 ms slower (K296) |
+| I3 | Stopped | The wait loops have about 1500 repeated reads for each video frame (0.2 % of the EE cycles). The test program was 0.5 ms slower in the video (K297) |
+| I1 | Step 2 done (board) | Input with zero bytes behind the end, byte copy for CSC: video 37.45 ms to 31.73 ms (K299). Fork `64f769e` |
+| M1 | Done (board) | MMI interleave and pack operations as vector shuffles: video 31.78 ms to 31.07 ms (K301). Fork `985d26d` |
+| M2 | Stopped | MMI shifts and QFSRV as vector instructions: no gain in the video, fight 0.03 ms slower (K302) |
+| I4 | Done (board) | IDCT shapes, FCVTMS and two-level DCT tables: video 31.08 ms to 30.25 ms (K303). Fork `c660aae` |
+| I5 | Done (board) | Colour conversion with 16-bit products and VST4: video 30.28 ms to 28.74 ms (K304). Fork `d76a13f` |
+| D1 | Done (board) | toSPR and fromSPR as one copy: video 28.68 ms to 27.95 ms (K305). Fork `0bc4537` |
+| I6 | Done (board) | IPU input without a vector insert: video 27.99 ms to 27.30 ms (K306). Fork `2e3f9eb` |
+| R1 | Done (board) | Preemption check of the back edges out of the hot loops (`--preempt-exit`): video 27.27 ms to 26.80 ms, fight 27.27 ms to 27.21 ms (K307). Fork `65b5559` |
+| R2 | Done (board) | Budget in a local variable again (`--local-budget` with `--preempt-exit`, units `gen4`): video 26.75 ms to 26.43 ms (fight 27.18 ms to 27.10 ms, in the range of the build spread, K308). No fork change |
+| R3 | Done (board) | Longer groups of VU0 macro operations with one FPCR switch (`--long-groups`, units `gen5`): samples at the FPCR writes 2.1 % to 1.2 %, adopted, no regression, frame gain in the build spread (K309). Fork `5efa4ea` |
+| R4 | Stopped | IOP dispatch with the last next block in the slot of the hash table: fight 0.12 ms slower (K310) |
+| R11 | Done (board) | Copies of whole registers and VU0 register access through the vector field (`--vec-copies`, units `gen11`): fight 26.45 ms to 26.40 ms, video 24.94 ms to 24.80 ms (K320). Fork `-` |
+| S1 | Stopped | A queue of 4 SPU2 ticks for the worker: no gain, the wait goes to the SPU2 writes (K320). Fork `-` |
+| R10 | Done (board) | Vector forms of the MMI operations and of `hld128`/`hst128` (V-A): video 25.32 ms to 24.94 ms, fight 26.59 ms to 26.50 ms (K319). Fork `ca83020` (the pin on `fpga-ps2`) |
+| R9 | Done (board) | Defaults: clang 20 with `preserve_none` in `gow2-board-build.sh`, IOP code protection on by default, fork pin `4328792` on GitHub. Program `c4b`: fight 26.58 ms, video 25.26 ms (K318) |
+| R8 | Done (board) | IOP code check only after a write into the page (I-E, `PS2_IOP_PROTECT=1`, units `gen10`): fight 26.81 ms to 26.59 ms, video 25.38 ms to 25.27 ms (K317). Fork `6e6c4d1` |
+| R7 | Done (board) | Calling convention `preserve_none` for the unit functions (C-A, `--unit-cc`, clang 20, units `gen8`): video 26.03 ms to 25.34 ms, fight 26.90 ms to 26.80 ms (K315). Fork `939312c` |
+| R6 | Done (board) | Leaf functions for the direct calls (`--leaf-functions 40`, units `gen6`): video 26.21 ms to 26.01 ms, fight 27.01 ms to 26.90 ms (K313). Fork `0c19511` |
+| R5 | Stopped | The hot guards accept the uncached RAM mirror (about 45 % of the exits to the slow functions in the video). In all units: video 0.37 ms and fight 0.27 ms slower, larger code. Only in the units `006C` and `0071`: no change of the frame time (K312) |
+| I2 | Stopped | About 5000 IPU steps for each video frame. A sync point comes about 45 ns after each step. Bound of the overlap 15 % of the IPU time (K298) |
+
+New program `vu/ps2run-us2n` (units `gen1`, NEON): video 37.44 ms, fight 27.19 ms to 27.21 ms. PMU samples of the video with `us2n` (`m15/pfmv2.samp`, 58779 samples of the emulation thread):
+
+| Area | Share |
+|---|---:|
+| IPU decoder (inlined into `ipu::write32`) and `ipu::read32` | 41 % |
+| EE code of the MPEG library (`unit_006C`, `unit_006B`, `unit_006C_slow`) | 34 % |
+| DMAC (`run_chain`, `ipu_push_many`, `ipu_pull`, `dmac::write`) | 8 % |
+| Slow memory access functions | 3.5 % |
+
+Video with `uscb`: 27.30 ms (48.44 ms with `p61t`). PMU samples with `usal` (`m15/pfmv6.samp`, emulation thread, before K305 and K306):
+
+| Area | Share |
+|---|---:|
+| EE units of the MPEG library (`unit_006C`, `unit_006B`, `unit_0024`) | 30 % |
+| Memory helpers (`memory.hpp`, `memory.cpp`) and the register store `set32` | 17.6 % |
+| IPU: `idct` 6.9 %, `decode_block` 2.9 %, `convert_block_neon` 2.2 %, `read32` and `write32` 3.0 % | 21 % |
+| DMAC | 10 % |
+| C library copies (`memcpy`, `memmove`) | 6.3 % |
+
+Next: the rest of `idct` is the exact sum in double (`acc += c * r`, 2.6 %). The table values are not symmetric (K303), thus a shorter sum changes the pictures. The EE units, the memory helpers and `set32` are work for the recompiler (register allocation), not for the runtime. The GS queue copy (1.9 %) is the picture data for the GS thread.
+
+Line profile of the fight with `--preempt-exit` (K308): the EE units have 63.4 % of the emulation thread. In the units: VU0 macro operations 15.1 %, guest loads 12.8 %, FPU operations 7.6 %. These are the next candidates of the recompiler. The L2 refills have about the same distribution as the cycles (K309). That run does not separate the work from the wait for the memory.
+
+Cost of a guest call (K311): the entry part (to the first BR of the jump table) and the epilogues of the hot unit functions have about 5 % of the emulation thread (about 1.35 ms, lower limit). A hot function saves 10 register pairs (x19 to x30, d8 to d12), loads some guest registers for all entries, and goes to the entry through a jump table. Options, not started:
+
+| Option | Idea | Limit |
+|---|---|---|
+| C-A | Done: calling convention `preserve_none` with clang 20 from the Ubuntu packages, unpacked without an installation | Video 0.69 ms, fight 0.1 ms (K315). clang 20 alone makes the video 0.4 ms slower, a part of it in the runtime |
+| C-B | One host function for each hot guest function, a direct call without the entry switch, small leaf functions inline. The entry has few branch mispredictions (K316), thus the gain is smaller than K311 expected | Large change of the generator (entries of the slow functions, preemption exits, PGO) |
+| C-C | Stopped: leaf functions for the indirect calls through a table of the dispatcher | The leaves are used, but the second table lookup in `ps2::call` costs as much (K314) |
+| I-E | Done: the MMU finds the writes (page protection with a back-off) | Fight 0.22 ms, video 0.1 ms (K317) |
+
+Stopped: an exact IOP on an A53 core. The protocol of K284 fails on the host, thus the speed of the core does not change the result. VU1 work (D0, D-B, V5) waits until VU1 is the limit again.
+
+## 22. US image: 60 different game pictures each second (2026-12-12)
+
+### 22.1 Reference and budget
+
+Source review: `fpga-ps2` and `ps2-native-recomp` at the pin `ca83020`.
+The board results below come from K293, K319 and K320. This review adds no board result.
+The target is 16.667 ms for each game frame at `PS2_EE_SCALE=1` with HDMI at 640x480 and 60 Hz.
+A repeated picture at a new vsync does not count as a new game picture.
+
+| US workload on VU44 | Board result | Rate from the time (Estimate) | Time to remove for 60 Hz (Estimate) |
+|---|---:|---:|---:|
+| Fight, frames 9500 to 11200, `c5b`, pin `ca83020` (K319) | 26.50 ms | 37.7/s | 9.83 ms |
+| Fight, same window, `c6b`, `-` (K320) | 26.40 ms | 37.9/s | 9.73 ms |
+| Intro video, frames 1500 to 3300, `c6b` (K320) | 24.80 ms | 40.3/s | 8.13 ms |
+| Title menu, vsyncs 1500 to 5500, `p61t` (K293) | 20.28 ms | 49.3/s | 3.61 ms |
+
+These rates describe work per second. They do not measure different pictures at the HDMI output.
+The video and the subsequent cutscene are separate tests (K225, K294).
+The `c6b` test used `--vec-copies`, which is not in the pin. Use the same binary for each reference run.
+The first fight target is 25 ms (40/s). It needs 1.40 ms less than `c6b`.
+The final target needs 36.9 % less time or 58.4 % more work each second.
+
+**Route: FAIL.** VU44 has WNS of −1.014 ns for the GS and −0.814 ns for VU1.
+It uses 180684 LUTs and 296.5 of 312 BRAM tiles. Use it for measurements only.
+Do not increase the clock rates to calculate a release result.
+
+### 22.2 P60-0: find the next limit before a design change
+
+**Board: first comparison complete. See section 22.8.**
+K294 found a CPU limit in both parts of the US fight with `p61t`.
+The Linux thread times of 20.73 to 20.97 ms for vector work are not VU1 times in the FPGA.
+The render thread also uses 18.41 to 19.30 ms. Some of that time can be a wait for the FPGA.
+Do not add the thread times. Do not use the 4.22 million pairs of K290 for this workload.
+
+1. Use `sbp/s8900.state` and `sbp/presses.txt` of the US image with `PS2_THREADS=1` and `PS2_EE_SCALE=1`.
+2. Measure `PS2_TIME=9500,800` and `PS2_TIME=10300,900` in separate runs without display or picture capture.
+3. Record the wall time and the CPU time of each thread from `runtime/src/system.cpp`.
+4. Sample `VU1_PAIRS`, `VU1_ACT`, `VU1_RUN`, `VU1_XSTALL`, GS busy and texture waits at intervals of one second.
+5. Record the frame number and time with each sample.
+6. Compute each difference modulo 2³² before the sum for the window.
+7. Measure the same windows without the probes to find their cost.
+8. Repeat the comparison with live HDMI. Record the frame, GIF and DRM waits separately in `Fpga::vsync`.
+
+`vu1_port.vhd` adds the pairs of complete programs. Allow for a program across a sample boundary.
+`gs_top.vhd` counts activity in GS clocks. The pair limit uses the VU clock.
+At 160 MHz, `vu1_core.vhd` can issue at most 2.667 million pairs per frame at 60 Hz.
+At 200 MHz, the GS has 3.333 million clocks per frame. These are ideal limits, not measurements.
+
+| Result | Decision |
+|---|---|
+| More than 2.667 million pairs per frame in a long window | One VU1 core cannot meet the target at 160 MHz with that work. Start P60-4 |
+| Fewer pairs, but too much VU time | Separate data waits, intervals without a program and full output queues. Check counter overlap (K279) |
+| More than 3.333 million GS busy clocks per frame | Identify waits for input before an estimate of the necessary GS work. Test P60-3 |
+| CPU limit with free time in the FPGA | Start P60-1. Test P60-2 separately |
+
+### 22.3 P60-1: keep guest values in host registers across frequent paths
+
+**Proposal, Linux and recompiler.** K320 gives the `c5b` profile of the emulation thread.
+EE units use 65.8 % of the samples. VU0 operations use 16.3 %, loads 14.4 % and FPU operations 8.3 %.
+The entry switch alone uses 1.6 %. Its complete removal saves at most about 0.42 ms at 26.45 ms under this model.
+Even half the cost of all EE units saves only 8.70 ms under the same assumptions.
+Thus C-B alone is not a plan for 60 Hz.
+
+1. Use `firmware/recomp/tools/pcsamp/` to select frequent sequences of guest blocks by cycles and L2 refills.
+2. Compare C-B with a second variant in `recomp/codegen.cpp` near `preempt_exits`, `local_budget` and `leaf_functions`.
+3. Join one frequent sequence with a direct successor and no intermediate device access.
+4. Keep live GPR and VU0 values in local variables across that edge.
+5. Preserve each budget check, delay slot, FPCR change and exception point.
+6. Write all visible values to `Cpu` before a helper, interrupt, unexpected branch or exit to the original code.
+7. Compare host instructions, register spills, code size, L2 refills and frame time with the same compiler and profile procedure.
+
+Reject a variant if more code removes the time gain. Extend the test only after a repeatable gain in the fight.
+For the video, select paths from its own profile. Do not change the order of the IDCT sum (K303).
+
+### 22.4 P60-2: remove short waits at the end of VIF1 DMA
+
+**Proposal, Linux.** `PublishVif1` in `runtime/src/dmac.cpp` guarantees stable source data only until publication.
+`Ring::publish` in `runtime/src/gs/queue.cpp` waits for the copy jobs. The present minimum job size is 512 bytes.
+K320 attributes 2.0 % of the samples to `wait_copies`. This gives about 0.53 ms if only this wait disappears.
+
+1. Record job size, queue depth and time from the last submission to publication for each DMA.
+2. Compare the present threshold with 1024 and 2048 bytes.
+3. Test a direct copy on the producer for the last short block when the copier has other work.
+4. Keep the wait for all earlier jobs before publication or source reuse.
+5. Compare the VIF stream, queue order, CPU time of both threads and L2 refills.
+
+Stop if the same wait moves to the consumer or the next DMA. K320 found this effect with the SPU2 queue.
+
+### 22.5 P60-3: remove hidden pixels from a partial tile record
+
+**Proposal, FPGA.** `firmware/recomp/hdl/gs/gs_ttile.vhd` tests up to eight positions with one conservative Z bound.
+The response sets `q_st` to reject only if all covered positions fail. Otherwise `r_mask` keeps the full mask.
+The individual comparisons can also identify pixels that cannot pass in a mixed record.
+
+1. Count the original and possible new groups in simulation before a change to the data path.
+2. Use `ceil(popcount(mask) / LANES)` for each mask. Count a gain only when a group disappears.
+3. Keep the first record for the plane copy. Keep the original mask for an invalid bound or absent response.
+4. For `GEQUAL`, remove a covered bit only if `bound < old_Z`. For `GREATER`, use `bound <= old_Z`.
+5. Use the existing Z24 conversion and the conditions of `i_zp_en` for monotonic Z writes.
+6. Accept only a live response with the same record ID before issue. Keep the original mask on simultaneous issue.
+7. Send an empty result through the existing reject path. Preserve the order of all other pixels.
+
+Test equality, mixed masks, a page miss, a late response after slot reuse, reset and back pressure.
+Compare the complete GS memory and the pictures with the original design.
+Measure the clocks of the full menu and fight windows. Fewer pixels alone do not prove a gain.
+Reject the change if the mask path increases the critical delay or if no useful groups disappear.
+
+### 22.6 P60-4: test a frequent VU1 sequence without a second core
+
+**Conditional proposal, FPGA.** K288 found little redundant work inside blocks. K289 found insufficient area for a second complete core.
+Test a different question: can a small unit calculate two consecutive pairs together for one frequent sequence?
+
+1. Count dynamic pairs by program and PC with the US workload.
+2. Exclude branches, memory operations, `XGKICK`, flag dependencies and pairs with a common destination or a data dependency.
+3. Count disjoint eligible pairs of pairs. Compare this count with the excess above the ideal limit of P60-0.
+4. Stop if the maximum gain cannot cover the excess before stalls and extra clocks.
+5. Model register ports, result bypasses, flag visibility and guest latency before an RTL change.
+6. Compare the register state, memory, flags and PATH1 data with the scalar core at each visible event.
+
+An extra result port or a longer critical path can remove the gain. Keep the scalar path for all other cases.
+
+### 22.7 Acceptance
+
+1. Alternate reference and candidate runs at least four times each with the same state, input and board configuration.
+2. Report the median and range for each window. Separate runs with probes from the time comparison.
+3. Check 55545314400 EE cycles after 11300 frames for the US fight (K293).
+4. Compare all eight fight pictures with `sbp/f_us44a` and the six video pictures with the K320 reference.
+5. Check the sound and the time difference between sound and picture in the video and the subsequent cutscene.
+6. Require simulation PASS and complete route timing PASS for an FPGA change before release.
+7. Report late frames and repeated pictures separately from the mean frame time at the live HDMI output.
+
+Do not add estimated gains from different tests.
+
+### 22.8 P60-0: US fight on the ZCU106, 2026-12-12
+
+The board booted entry 3 with VU44. The TFTP file had MD5 `11234f4b8594bc2e7a36381213740b8c`.
+The tests used the same `vu/ps2run-c6b` as K320. Each row gives one run. All times are in ms per frame.
+
+| Frames | Output | Probe | Wall | Emulation | Vector | Render | VU1 pairs/frame | GS busy/frame | Texture wait/frame |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 9500–10300 | none | no | 26.20 | 25.73 | 20.38 | 18.86 | — | — | — |
+| 9500–10300 | none | yes | 26.21 | 25.86 | 20.63 | 18.80 | 3678947 | 4979988 | 884187 |
+| 9500–10300 | live | yes | 26.40 | 25.98 | 20.37 | 18.59 | 3678701 | 4964817 | 881522 |
+| 10300–11200 | none | no | 26.68 | 25.91 | 20.27 | 20.22 | — | — | — |
+| 10300–11200 | none | yes | 26.72 | 26.09 | 20.23 | 20.21 | 3863172 | 4995345 | 868158 |
+| 10300–11200 | live | yes | 26.78 | 26.18 | 20.24 | 20.10 | 3863489 | 4968978 | 864047 |
+
+| Frames | Output | GS clocks/frame | VU1_ACT | VU1_RUN | VU1_XSTALL |
+|---|---|---:|---:|---:|---:|
+| 9500–10300 | none | 5241809 | 5106059 | 4954407 | 16702 |
+| 9500–10300 | live | 5278478 | 5100165 | 4938090 | 0 |
+| 10300–11200 | none | 5343822 | 5300734 | 5169034 | 0 |
+| 10300–11200 | live | 5356077 | 5302820 | 5169439 | 0 |
+
+1. Copy `firmware/recomp/scripts/p60-fight.py` to `/var/tmp/hb/gow2` in the NFS root.
+2. Select that directory on the board as root.
+3. Run `python3 p60-fight.py NAME 9500` with a new name for each run.
+4. Repeat with `--probe`, then with `--probe --live`.
+5. Repeat steps 3 and 4 with `10300`.
+6. Use `python3 p60-fight.py NAME 9500 --summary` for an existing CSV file of the first window.
+
+The probe reads `g_frames` from the child process and the VU44 registers from `/dev/mem`.
+It samples once per second and at each boundary. It adds the differences modulo 2³².
+The FPGA can have work in its queues at a boundary. Only `PS2_TIME` waits for the queues at both ends.
+The wall time differences with the probe were 0.01 and 0.04 ms. One run cannot separate probe cost from variation.
+
+**Board: PASS for the EE cycle count** (55545314400 after 11300 frames in all six runs).
+The live runs used DRM 640x480 at 60 Hz. The display thread skipped 21 and 19 of 2400 jobs in the complete runs.
+It reported no fence timeout. These counts do not measure repeated HDMI pictures.
+
+**60 Hz: FAIL.** The VU1 minimum times without stalls are 22.99 and 24.14 ms at 160 MHz.
+The second window needs at least 31.0 % fewer issue clocks even at one pair per clock.
+The CPU also exceeds the budget. The GS busy count includes waits. Do not add the times of these units.
+A change to the CPU alone cannot give 60 Hz. See the FPGA checks in sections 22.10 and 22.11.
+
+The local fork has a separate probe for the display thread (`PS2_GS_PRESENT_TIME=1` with `PS2_GS_FPGA_ASYNC=1`).
+The test used `vu/ps2run-p60tim` with live HDMI. It used the objects of `c6b` with a new `fpga.cpp` object.
+Clang discarded profile data for a changed function. Do not use this build for the time comparison.
+
+| Frames | Samples | Mean GIF fence wait | Mean frame wait | Mean DRM wait |
+|---|---:|---:|---:|---:|
+| 9501–10300 | 800 | 12.671 ms | 0.002 ms | 8.426 ms |
+| 10301–11200 | 900 | 13.015 ms | 0.002 ms | 8.322 ms |
+
+These waits overlap work on other threads. The DRM wait is not a gain of 8 ms if the display is off.
+
+### 22.9 P60-2: VIF1 copy threshold
+
+The first test changed only the minimum size in `queue.cpp` at compile time. It used the other objects and profile of `c6b`.
+The programs were `vu/ps2run-p60q512`, `vu/ps2run-p60q1024` and `vu/ps2run-p60q2048`.
+Each ran once without display or probes in frames 10300 to 11200. Each gave 55545314400 EE cycles and no `CORE_STATUS` flag.
+
+| Minimum bytes | Wall ms/frame | Emulation ms/frame | Vector ms/frame | Render ms/frame |
+|---:|---:|---:|---:|---:|
+| 512 | 26.65 | 25.83 | 20.18 | 20.17 |
+| 1024 | 26.65 | 25.83 | 20.24 | 20.18 |
+| 2048 | 26.68 | 25.96 | 20.20 | 20.12 |
+
+Keep 512 bytes. No candidate gave a gain in this test. The test does not establish a regression.
+The local fork also accepts `PS2_VIF_COPY_MIN=1024` or `2048` for tests in one binary.
+`PS2_VIF_COPY_PROFILE=1` reports the last job size, queue depth, age and wait at publication.
+This option writes a log on the producer thread. Use a separate run for time measurements.
+
+The profile of `vu/ps2run-p60copy` gave 4771 publications with copy jobs in the complete run.
+At 2405 publications the copier still had work. At 2404 of these the last job had fewer than 2048 bytes.
+The total time in the final wait was 46.882 ms for 2400 frames. This excludes the waits in `Ring::seal`.
+Even complete removal of this final wait gives only about 0.020 ms per frame in this profile.
+
+`PS2_VIF_COPY_SHARE=1` lets the producer copy a block below 2048 bytes if the copier has work.
+It applies to each such block because the producer does not know which block ends the DMA.
+The wait for earlier jobs stays before publication.
+One run each with `vu/ps2run-p60share` gave 26.66 ms without this option and 26.68 ms with it.
+The emulation thread used 25.85 and 25.88 ms. Both runs passed the cycle and status checks.
+Keep this option off. No test of P60-2 gave a gain that warrants the acceptance runs of section 22.7.
+
+### 22.10 P60-3: partial Z reject
+
+The simulation first compared the number of groups before and after the mask change, without a change to the data path.
+In two intervals before reset, format 00 gave 86084 and 90149 groups. The new masks gave 85957 and 89857 groups.
+These counts exclude complete rejects. They do not include the last interval after reset.
+
+`TT_ZPART=true` in `gs_core_tb` and `gs_core` enables the experiment with `TT_ZPRE=true`.
+`gs_ttile` uses the existing bound to remove hidden pixels from the mask before issue.
+The first record, an invalid bound and a response at issue keep the original mask.
+The default is false. Set `GS_TT_ZPART=1` with `GS_TT_ZPRE=1` for the board experiment.
+
+**Simulation: PASS.** The four `gs_core_tb` cases used the generics of the `core/zp` test in `Makefiles/recomp/Makefile`.
+The tests used nvc, features 131089, seed 2, two lanes and `MEM_READY=1`.
+The complete memory and the picture of each candidate matched the CPU GS.
+
+| PSM | Original clocks | `TT_ZPART` clocks | Read requests before | Read requests after |
+|---|---:|---:|---:|---:|
+| 00, 01 | 560440 | 559625 | 32812 | 32760 |
+| 02, 0A | 884585 | 884442 | 34093 | 34077 |
+
+GHDL 5 rejected dynamic port expressions in other units. A local test used equivalent expressions in temporary files and an unlimited stack.
+GHDL reached 20 µs only in this short test. The complete results above come from nvc.
+The gain was 0.016 % to 0.145 % in these cases. Section 22.12 gives the VU45 board result.
+
+### 22.11 P60-4: two consecutive VU1 pairs in one clock
+
+**Host model: stop the proposed unit.** The US fight trace covers frames 10500 to 10503.
+The host used the K288 trace code from `-` with the US state and input.
+The trace had 15377580 pairs in 7384 calls with 83 program images.
+At 160 MHz the four frames need at least 4710914 fewer issue clocks for 60 Hz, before stalls.
+
+1. Make a trace as in K288 with `PS2_VU_PAIRS=FILE,10500,4`.
+2. Run `python3 firmware/recomp/tools/vu1model/dual_bound.py FILE 4` with the options below.
+3. Delete the trace after the test. It contains game code.
+
+| Options | Maximum clocks saved | Ideal minimum ms/frame |
+|---|---:|---:|
+| Default, fixed pairs of K288 and no memory operations | 2365270 | 20.332 |
+| `--relaxed`, no memory operations | 2606564 | 19.955 |
+| `--ports 1` | 5306636 | 15.736 |
+| `--ports 2` | 5445348 | 15.519 |
+| `--ports 1 --vf` | 4207504 | 17.453 |
+| `--ports 2 --vf` | 4325892 | 17.268 |
+
+The model counts disjoint adjacent pairs in each call. It excludes branches, flag reads and `XGKICK`.
+The relaxed model permits immediate words, control bits and special units. The port options also permit memory operations.
+`--vf` excludes a second read or write of a register that the first pair writes (whole VF registers and ACC).
+The model ignores latency, integer dependencies and the cost of extra ports. It does not prove a possible clock rate.
+The most frequent site without memory operations saves at most 12204 clocks in four frames.
+
+The model without memory operations fails even without register conflicts. A second memory port alone gives little extra work.
+For a different architecture, test a bypass of individual components and a memory operation in parallel with arithmetic before RTL work.
+Check the result across more frames. The four frames do not represent all games or all scenes.
+
+<a id="measured-state"></a>
+
+### 22.12 VU45: measured state on 2026-12-12
+
+**Decision: keep VU44 as the reference.** VU45 is the current measurement bitstream on TFTP and on the ZCU106.
+The menu time did not change at the precision of the log. The fight differences were below 0.3 %.
+One run per window and design does not establish a gain. Neither bitstream meets timing.
+
+**Build: PASS. Timing: FAIL.** Use the five lines of settings in section 3.2 for VU19 to VU24.
+Apply these overrides last. The local file `firmware/build/zcu106/vu45/vu45.env` has the complete values.
+
+```text
+GS_AXI_DIRECT=1 GS_TT_SUFAST=1 GS_TT_CHPRIM=1 GS_XF_TILE=1 GS_CH_FAST=7
+GS_VU_FAST=127 GS_VU_MHZ=160 GS_TCOPY=1 GS_TT_ZPRE=1 GS_TT_SPAN=1
+GS_GIF_FIFO=128 GS_VU_PB_LOG2=12 GS_TT_ZPART=1
+```
+
+| Report | VU44 | VU45 |
+|---|---:|---:|
+| GS WNS at 200 MHz | −1.014 ns | −1.037 ns |
+| VU1 WNS at 160 MHz | −0.814 ns | −0.615 ns |
+| `clk_pl_1` WNS | −0.130 ns | −0.001 ns |
+| LUTs | 180684 | 181209 |
+| BRAM tiles | 296.5 | 296.5 |
+
+VU45 uses all 96 URAMs. Only 15.5 BRAM tiles remain. The design uses 295 of 1728 DSPs.
+The worst GS path starts at `u_tile/tf_reg[7][38]` and ends at `g_pix[0].u_pix/u_ptest/s1_color_reg[22]/CE`.
+The route takes 4.533 of 5.594 ns. VU44 also has a path from `tf_reg` to the pixel test.
+The worst VU1 path goes from `u_up/tl_reg[2][4]_replica` to `u_lw/dm_reg_0/DINADIN[5]`.
+The route takes 4.836 of 6.285 ns. These paths do not prove that the mask change caused a timing difference.
+
+**Hardware: PASS for the checks below.** The directory is `/var/tmp/hb/gow2` on the board.
+Both live runs used `PS2_EE_SCALE=1`, `c6b`, the US state and input of section 22.2, and DRM 640x480 at 60 Hz.
+Each log has 55545314400 EE cycles at frame 11300, zero fence timeouts and no `CORE_STATUS` flags.
+
+| Command | VU44 wall | VU45 wall | Emulation | Vector | Render | VU45 rate from wall |
+|---|---:|---:|---:|---:|---:|---:|
+| `python3 p60-fight.py vu45a 9500 --live --probe` | 26.40 | 26.34 | 25.98 | 20.37 | 18.58 | 37.97/s |
+| `python3 p60-fight.py vu45b 10300 --live --probe` | 26.78 | 26.75 | 26.11 | 20.27 | 20.16 | 37.38/s |
+
+Times are ms per frame. Thread times are VU45 CPU times. They overlap. The rates do not count different pictures on HDMI.
+The complete runs had 19 and 18 skipped display jobs out of 2400. The first run logged two DRM waits without an event.
+The first VU44 live run also logged two such waits. The logs do not establish the affected window.
+
+| VU45 file | Frames | GS clocks/frame | GS busy | Texture wait | VU1 pairs | ACT | RUN | XSTALL |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `vu45a.csv` | 800 | 5267356 | 4958416 | 882312 | 3678936 | 5098617 | 4938451 | 0 |
+| `vu45b.csv` | 900 | 5349242 | 4962721 | 866799 | 3863297 | 5301317 | 5169199 | 0 |
+
+`ACT`, `RUN` and `XSTALL` count GS clocks. The VU1 pair limit uses the VU1 clock.
+GS busy fell by 6401 and 6257 clocks per frame against the live VU44 runs. Texture waits did not decrease.
+The separate run `sbp/vu45.log` with capture gave 26.89 ms. All eight pictures matched `sbp/f_us44a`.
+`sh m15/menu.sh vu45 game/disc.iso vu/ps2run-p61t` gave 20.28 ms without display, frames 1500 to 5500.
+The menu used 11.06, 13.76 and 13.26 CPU ms per frame for emulation, vector and render.
+The K320 intro video result of 24.80 ms belongs to VU44. Video and sound on VU45: NOT RUN.
+
+| Artifact | SHA-256 |
+|---|---|
+| `vu/ps2run-c6b` | `9ac874ee6d89068173196bcf1d66a30af41ed0d9d24938e71ec0c428baa10506` |
+| `vu/ps2run-p61t` | `1a3d29e59b2f36d06ce8829d1c5a76bda566f95b972cdf1ee3e74a3163eecdeb` |
+| `vu45/zcu106_hdmi_gs.bit.bin` and TFTP file | `3d19d0ce8a27323e0162a385d7cb0845a91c423e79c7ae6ae95df67b67086ec0` |
+
+### 22.12a VU46: function test on 2026-12-12
+
+**Result: the function test is PASS. The route timing is FAIL. The frame time does not change.**
+VU46 has the settings of VU44 with `GS_TILE_RQ=2`, `GS_VU_PF_REG=1` and `GS_VU_FAST=255`.
+The user decided to measure VU46 although the route timing fails. VU46 is not a release.
+
+| Report of the route step | VU44 | VU45 | VU46 |
+|---|---:|---:|---:|
+| WNS of all clocks | −1.014 ns | −1.037 ns | −1.208 ns |
+| TNS | −4825 ns | −3486 ns | −9827 ns |
+| Failing setup endpoints | 17237 | 14135 | 23173 |
+
+After the subsequent physical optimization, VU46 has WNS −0.954 ns, TNS −7672 ns and 22149 failing endpoints.
+The bitstream has this state. The cause of the larger TNS is not known.
+
+| Test on the board | VU44 | VU45 | VU46 |
+|---|---:|---:|---:|
+| Fight from 9500, live, with counters | 26.40 ms | 26.34 ms | 26.31 ms |
+| Fight from 10300, live, with counters | 26.78 ms | 26.75 ms | 26.80 ms |
+| Fight 9500 to 11200 with picture capture | NOT RUN | 26.89 ms | 26.90 ms |
+| Menu 1500 to 5500, no display | NOT RUN | 20.28 ms | 20.28 ms |
+
+Each value is one run. The differences are below 0.4 % and do not establish a gain or a loss.
+All eight pictures of `sbp/f_vu46` are equal to `sbp/f_us44a`. The fight runs have 55545314400 EE cycles.
+The four VU46 runs have zero fence timeouts and no `CORE_STATUS` flags.
+One HDMI capture of the fight shows a correct picture.
+
+The intro video also is PASS. `sh m15/vpic.sh vp_vu46 vu/ps2run-c6b` gave 55 pictures, all equal to `m15/vp_c6b.pic`.
+One run of `m15/win.sh` (frames 1500 to 3300) took 25.01 ms. Four VU44 runs (K320) took 24.81 to 24.90 ms.
+The emulation thread sets this time. The host ran a regression at the same time, thus the difference has no known cause.
+
+One continuous run from the boot to frame 16000 used live HDMI, the HDMI sound, `PS2_EE_SCALE=auto` and `PS2_GS_FPGA_PACE=timer`.
+It shows the video, the cutscene and the fight. Eleven HDMI captures have no visible error.
+Three sound captures contain sound. The log is `m15/vu46_live.log`: 0 fence timeouts, no `CORE_STATUS` flags, 0 ALSA underruns.
+The frame time of 16.85 ms is the pace of the timer, not the speed of the hardware. The run skipped 903 of 16000 pictures.
+The sound pipe ran dry 3 times (3.53 s). Nobody heard the sound, and no reference run with VU44 exists for this test.
+
+| VU46 file | GS clocks/frame | GS busy | Texture wait | VU1 pairs | ACT | RUN | XSTALL |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `vu46a.csv` | 5260714 | 4960750 | 880294 | 3678122 | 5102262 | 4944434 | 7607 |
+| `vu46b.csv` | 5358820 | 4967544 | 863356 | 3863155 | 5302295 | 5168950 | 0 |
+
+The first boot stopped with the U-Boot abort of K12 before the FPGA load. A second JTAG reset removed the problem.
+The kernel logged `vblank wait timed out` at the first HDMI mode set. VU44 and VU45 gave the same warning on this day.
+
+### 22.13 What the measurements tell us
+
+The menu is a separate GS test. `m15/vu45.cnt` has 23 samples at intervals of about five seconds.
+The first interval includes startup. The next 21 intervals cover 105.01 s and 21000319144 GS clocks.
+The samples have no frame numbers. They do not have the same limits as `PS2_TIME`.
+
+| Counter | Share of GS clocks in these 21 intervals |
+|---|---:|
+| GS busy, 1 | 98.89 % |
+| Tile triangle path active, 6 | 70.14 % |
+| At least one texture lane waits, 13 | 13.76 % |
+| VU1 active | 63.43 % |
+| VU1 program active | 57.33 % |
+
+For each counter, sum the differences modulo 2³². Divide by the sum for counter 0.
+The counters overlap. Even 13.76 % of 20.28 ms is only 2.79 ms. The menu needs 3.61 ms less.
+In fight B, removal of 866799 texture wait clocks from 4962721 busy clocks still leaves 4095922 clocks.
+This calculation describes a fixed trace. It does not separate input waits from essential work.
+Measure the GS with an independent input source before a change to the number of lanes.
+
+The three CPU clocks in fight B total 66.54 core-ms per frame.
+Four A53 cores have 66.67 core-ms at 60 Hz, before other tasks such as sound, copies and Linux.
+Some samples can be spin waits. The sum describes CPU use, not elapsed time or a lower limit on useful work.
+The full fight sent 1065230161 quadwords in 2400 frames (`Fpga::n_qw_`).
+That is 7.10 MB per frame, or 426 MB/s at 60 Hz for this stream alone.
+This is not a measurement of DDR bandwidth.
+
+<a id="implementation-plan"></a>
+
+## 23. Implementation plan after VU45
+
+For phase 1, use [the work instructions](#phase-one). They give the order for R0, R1, T1 and T2.
+
+**Status: proposed work, not measured gains.** Target: 60 different game pictures per second on the ZCU106.
+Use the prefix `M14-` for the identifiers in this section. For example, `M14-V1` is the model below, not the two-core design of K202.
+Use `PS2_EE_SCALE=1`, the US DVD-9 image, exact guest results and 640x480 at 60 Hz.
+Do not count a repeated scan, a skipped job or a change to the guest clock as a gain.
+Use the menu to test the GS, the fight to test all three limits and the video to test the IPU.
+The subsequent cutscene needs its own test. A video can repeat pictures by design.
+
+### 23.1 Budgets and order
+
+These are necessary mean rates for the work in fight B of VU45. A long frame can still miss a deadline.
+The VU1 column assumes the same 3863297 guest pairs per frame. Use the actual clock of each new design.
+
+| Stage | Wall and each serial CPU path | GS budget at 200 MHz | VU1 budget at 160 MHz | Guest pairs per VU clock, stalls included | Reduction from 26.11 ms on emulation |
+|---|---:|---:|---:|---:|---:|
+| 40/s | 25.000 ms | 5.000 M | 4.000 M | 0.966 | 4.25 % |
+| 50/s | 20.000 ms | 4.000 M | 3.200 M | 1.207 | 23.40 % |
+| 60/s | 16.667 ms | 3.333 M | 2.667 M | 1.449 | 36.17 % |
+
+At one pair per clock, even zero stalls require 231.8 MHz in B for 60/s.
+At 160 MHz the design must save 1196631 issue clocks per frame **before** extra waits.
+The measured `ACT` time in B is 26.51 ms. The equivalent active time is about 4.24 M VU clocks.
+Thus the 40/s stage also needs a VU1 change. A CPU gain alone can stay invisible in wall time.
+
+| Order | Work | Output that permits the next step |
+|---|---|---|
+| 1 | R0, then R1 | Fixed inputs, reference binaries, measurements of each limit and a test of repeatability |
+| 2 | T1, V1, G1 and C1 in parallel after R0 | Shorter paths, VU1 feasibility, GS clock breakdown and an EE prototype |
+| 3 | T2 and the first full route, V2 model, G2, C2 and C3 | A timing reference and a measured cost for each change |
+| 4 | V3 only after V2 passes. Select G3 and C4 from the profiles | Separate candidates for the first stage that each can reach |
+| 5 | I1 at each stage. Run M1 separately for video | Combined result, resource report, picture, audio and deadline checks |
+
+Use one variable per comparison. Assign the next VU number to a real build only.
+Keep each experiment off by default until the relevant checks pass.
+Use one commit for each finding. Record the command, version, result, failed cases and next decision.
+
+### 23.2 R0 and R1: establish the cost of each path
+
+**R0. Reference.** Use the measurement tools of this repository. Use the archived VU44 file and `c6b` from section 22.12.
+The fork pin `ca83020` alone does not reproduce `c6b`. K320 used `-`, `gen11`, clang 20 and `c6v`.
+The local probes are not published. Do not mix them into the reference.
+
+1. Record the SHA-256 values of the program, bitstream, state, input, compiler and profile in a local manifest.
+2. Record the CPU governor, frequencies, temperature, affinity, HDMI mode, environment and exact build commands.
+3. Use the same binary for both FPGA variants. Use one bitstream for both CPU variants.
+4. Repeat the two windows of section 22.8 without probes and with live HDMI. Use new file names.
+5. Measure the menu with `p61t`. Make a second menu reference with `c6b` before a change of program.
+6. Measure A against A across boots. Record the range of paired differences for each window.
+7. Keep game data, traces, generated code, profiles and state files outside Git.
+
+**R1. Isolate work from waits.** Add a host tool `p60-report.py` beside `p60-fight.py`.
+Write one row per run and window. Link each row to its manifest and raw logs.
+Reject missing frame limits, counter resets, lost samples, a wrong display mode or a mismatch of reference hashes.
+
+1. In `runtime/src/system.cpp`, record frame number, monotonic time and thread clocks in a buffer. Write it after the run.
+2. Add clocks for copy, present and sound. Separate useful work, polling, blocked time and time without CPU service.
+3. In `gsfpga_gif_write`, count bytes, chunks, pointer writes, ring-full waits and cache maintenance separately.
+4. In `gs/queue.cpp`, separate `seal`, `publish`, full queues and empty queues. Record depth at both ends.
+5. Correlate emulation, `LABEL`, frame completion, DRM submission and vblank by sequence number. Record skipped and repeated jobs separately.
+6. Use `perfsamp` for cycles and L2 refills in separate runs. Use an identical text section for line attribution.
+7. Save a trace of GS input and VU1 calls for both windows. Select typical and expensive frames by counters.
+8. Reserve other frames for validation. Include the menu, a camera change, the video and the subsequent cutscene.
+
+Use three tests with the same input: normal execution, a CPU test with a checked stream sink and a replay into the FPGA.
+The sink must preserve queue order, guest reads, events and release points. Reject a divergent run.
+Replay separates the producer rate from the consumer rate. Record startup, state upload and final drain separately.
+At a sample boundary the VU1 pair counter can omit a program in progress. Compare long windows before individual frames.
+**Gate:** match the reference results and account for all frames. Keep probe runs separate if they change the measured time.
+
+**First deliverable without board access.** Test the report against `vu45a`, `vu45b`, `p60_live_9500` and `p60_live_10300`.
+It must reproduce both tables in section 22.12 and the VU44 columns in section 22.8.
+Use copies for negative tests. Remove an end sample, insert a reset and change an EE count. Each test must fail.
+Add a wrap test with a known counter difference. Keep the two DRM event warnings visible even when the cycle check passes.
+
+### 23.3 T1 and T2: recover timing before more parallel logic
+
+**Simulation prerequisite.** Use nvc (D9, K64) for the control and the candidate.
+Check the original clock counts, complete memory and pictures before a functional change.
+Record the nvc version, generics and command. A run that stops at 20 µs is not a full test.
+
+**T1. First RTL change: shorten the tile request path.** Start from the VU44 settings with `GS_TT_ZPART=0`.
+In `gs_tile.vhd`, `p_haz` searches the tile and result queues. `rq_ok` also controls `direct` and `launch`.
+The worst path includes bit 38 of the tile record. Check each logic cone in the routed design before a change.
+
+1. Report the 50 worst distinct endpoints per clock, logic levels, fanout, route delay and congestion.
+2. Test the direct path first (section 24.5). Then test fixed comparisons and a request register separately.
+3. Replace the rotating comparison with a reduction of the valid matches. Keep the original load and retire order.
+4. In the second variant, register the next request and its conflict result in a one-entry buffer.
+5. Include same-clock inserts, retirements and address reuse. Hold address, mask and phase together during back pressure.
+6. Keep both reads of a two-read tile together. Preserve `lv`, `rs_ph`, `rq_ph`, copy mode and direct issue.
+7. Assert one request per accepted phase and one result per tile. Test wrap, alias, reset and random stalls.
+8. Compare all memory words and picture bytes in `gs_core_tb`. Check throughput of consecutive independent tiles.
+
+**T2. VU1 and interfaces.** In `vu_upper.vhd`, trace `tl(LAT)`, `dl(LAT)` and `w_v` through the bypass and hazard checks.
+Compare local copies of the destination decode near the register banks and `vu_lower` with the original logic.
+Test a registered predecode of the next pair only if a branch or hold invalidates the speculative decode.
+Do not change guest write visibility or add a stall on every load. Compare `vu1_core_tb` and `vu1_port_tb` event traces.
+Check the `clk_pl_1` path at the PS interface separately. Propose any necessary change of the base system in `PLAN.md` first.
+
+**Gate:** reject a variant that loses throughput without a larger measured gain in attainable frequency.
+Use out-of-context synthesis to reject poor designs. Only a full route checks the integrated clocks.
+Check setup, hold, pulse width, clock crossings and unconstrained endpoints. Do not hide a violation with a false path.
+If timing still fails, route a lower-frequency control and recompute section 23.1 with its clocks.
+Keep a negative-slack build for diagnosis only. Do not report a release rate from it.
+
+### 23.4 V1 to V3: increase VU1 work per clock
+
+**V1. Find the minimum hardware.** Extend `tools/vu1model/dual_bound.py` with a separate cycle model.
+The current script counts possible edges. It does not schedule instructions.
+Use the decoder and traces of `vu1pairs.py`, `vu1model.py`, `vu1stall.py` and the scalar HDL as references.
+
+1. Count upper FMAC operations, active lanes, lower integer operations, memory operations and flag events per frame.
+2. Group by decoded operation and lane mask across program hashes. A single PC accounts for less than 0.1 % in section 22.11.
+3. Compute a lower limit from each resource: operations divided by issue width, register ports and memory ports.
+4. Model VF components, ACC, broadcast operands, VI, I, Q, P, MAC, status, clip and branches with delay slots.
+5. Model the load result, `XGKICK` protection, host writes, PATH1 back pressure and changes of microcode.
+6. Replay scalar mode first. Match the PC sequence, writes, memory, flags and PATH1 bytes against `vu1_core_tb`.
+7. Explain every cycle difference on short tests. Require at most 2 % error in long replay times before predictions.
+
+**V2. Compare three architectures in the model.** Charge every extra fetch, port conflict, queue drain and recovery.
+Keep guest time for flag visibility separate from FPGA clocks. A second host issue must not merge two guest events.
+
+| Variant | Experiment | Reason to stop |
+|---|---|---|
+| V2a | One memory operation and a second simple lower operation. Use free upper lanes only for compatible functions and operands | The upper arithmetic count alone exceeds the budget, or the operand ports remove the gain |
+| V2b | Add a small second arithmetic path for frequent operation classes. Compare one, two and four components. Use DSPs where exact | The extra path needs another full register file, or exact float and flag rules remove the gain |
+| V2c | Cache decoded schedules of repeated basic blocks. Pair independent operations across the block with a fixed result order | The gain exists only with unlimited ports, unsafe reordering or a stale code image |
+
+For V2c, invalidate on every overlapping `CODE` write, reset and state load. End a block at an unknown side effect.
+Use the scalar core for all unsupported pairs. Preserve both reads before writes, upper priority and the old I value.
+Do not put a combinational FMAC-to-FMAC bypass on the issue path. Model forwarding only from available stages.
+Count all clocks, including scalar fallback. Check one memory port before two: the ideal difference was only 0.217 ms in section 22.11.
+
+**First decision for V2.** In the four frames of section 22.11, one port without register checks leaves 0.931 ms per frame for all other costs.
+With whole-register checks the model already exceeds 16.667 ms. The difference is 1099132 issue slots in four frames.
+Count the slots that component masks recover. At least 503410 extra slots are necessary in these four frames before stalls.
+Do not treat disjoint writes as one write unless the destination hardware can merge both masks.
+An address update in a lower word also needs a VI result. Charge this write even when the memory operation uses only one port.
+
+**Alternative if V2 fails: separate execution from issue.** Test this only in the model first.
+Measure repeated runs of independent arithmetic between memory or flag events. Group the runs by operation shape, not by game address.
+For one frequent shape, send successive components through a short parallel arithmetic path with local operands.
+Keep intermediate results in that path until a guest read or the end of the group.
+Preserve the two round operations of MADD and MSUB, signed zero, saturation and the flags for each guest pair.
+Do not replace them with a fused host operation.
+
+1. Count the dynamic fraction `f` of all issue clocks that the shape covers, without overlap.
+2. Measure the possible local speed factor `s` with realistic operand and result ports.
+3. Use `f × (1 − 1/s)` as the upper limit on the fraction saved before setup and drain.
+4. Reject a design if this limit and the other measured changes cannot meet the next stage on the same trace.
+
+For example, a path at twice the speed needs more than 61.9 % coverage to remove 30.97 % of issue clocks alone.
+If the shape is too rare, do not build a dedicated unit. Report the upper limit instead.
+
+**V3. Hardware gate.** First test a decision unit in parallel with scalar execution. Do not let it write state.
+Compare its decisions with V2. Add the smallest passing execution path behind a generic.
+Test each visible event with nvc, then test full programs and the port with random back pressure.
+Keep only a design that fits with the GS and meets a stage in both windows at the routed clock.
+If no model can reach 60/s, report the best supported stage and the limiting resource before a full build.
+Do not repeat the two-core design of K289 without a new area budget.
+
+### 23.5 G1 to G3: reduce GS clocks per frame
+
+**G1. Identify lost clocks.** Use `gs_core_tb`, `PROBE_T`, `PROBE_P`, `tools/ttmodel/ttmodel.py` and `stimslice`.
+Record the startup upload separately (K265). Use the same state and GIF order for each replay.
+Run with continuous input and with recorded input gaps. Then compare ideal memory with real back pressure.
+Assign each blocked issue clock one primary cause. Also keep the original overlapping counters.
+
+| Cause | Counterfactual test in simulation | Implementation if the test passes |
+|---|---|---|
+| Texture miss blocks both lanes | Supply correct texels with fixed hit latency. Count independent requests behind the miss | Merge same-line requests across lanes. Test a small result queue with ordered retirement |
+| Empty second lane | Count groups with one valid pixel and compatible adjacent records of the same triangle | Pack two half groups with separate positions, masks and return tags. Restore tile order before writes |
+| Plane copy or setup wait | Measure `o_cwait`, first records and gaps at triangle boundaries with the next planes ready | Give the next triangle a separate plane slot. Release the old slot only after its last evaluator read |
+| Tile read or write conflict | Count repeated addresses, partial writes and waits for prior results | Forward only a completed word with all masks applied. Otherwise keep the original hazard check |
+| IMAGE or copy traffic | Count bytes and occupied cycles by format, alignment and page boundary | Use the tile path for one additional common aligned case. Keep the scalar path for edges and overlap |
+
+**G2. Select by full frame time.** Remove one cause at a time in simulation. Then combine the two best tests.
+Do not add independent estimates. A 5 % gain in a unit that runs for 10 % of a frame is at most 0.5 %.
+Start RTL only for a reduction of at least 3 % of full GS clocks in a target workload, or for timing closure.
+For 60/s the combined replay must fit 3.333 M clocks at 200 MHz. If it fails, quantify the remaining work by class.
+
+**G3. Validate coherence.** Test PSMT4 and CLUT changes, Z24 and Z32 equality, framebuffer masks, alpha failure, blending and texture feedback.
+For merged reads, identify the page, address and data version. A write, invalidation or CLUT change must not reuse a stale result.
+Test queue wrap, simultaneous fill and invalidation, reset and arbitrary stalls.
+Compare full GS memory, registers and pictures. Measure the menu and both fight windows. Four lanes alone did not solve this problem (K265).
+
+### 23.6 C1 to C4: reduce A53 work
+
+**C1. EE regions, first CPU prototype.** K320 measured 65.8 % EE code on `c5b`. Recheck that share on `c6b`.
+If it holds at 26.11 ms, EE code costs about 17.18 ms and the rest costs 8.93 ms.
+Even twice the EE speed then gives 17.52 ms. The following split is a design budget, not a forecast:
+10.0 ms for EE code and 6.67 ms for the other work on the emulation thread.
+
+1. Rank guest edges by dynamic count, cycles, L2 refills and loads or stores of `Cpu`. Do not infer adjacency from samples alone.
+2. Use `recomp/codegen.cpp` near `preempt_exits`, `local_budget` and `leaf_functions`. Start with one direct edge and one bounded loop.
+3. Compare a direct entry alone with a region that keeps live GPR, FPU and VU0 components in local variables.
+4. Track dirty components. Preserve the high half of partial writes, register zero, delay slots, FPCR, exceptional values and budget checks.
+5. Commit visible state before helpers, MMIO, exceptions, interrupts and side exits. Resume at the exact guest PC with the remaining budget.
+6. Compare state at each exit against the original generator. Force interrupts and slow addresses at every eligible boundary.
+7. Count host instructions, spills, text bytes, branch misses and refills. Use fresh IR profiles for each variant with the same training inputs.
+8. Extend to the next regions only after a repeatable reduction of emulation CPU time. Reject code growth that removes the gain.
+
+**C2. Remove duplicate VIF1 work.** K272 found repeated REF blocks, but a dry-run memo alone gave no gain.
+Measure recurrence on the US image before a cache. Count bytes and time at `run_dry`, `unpack`, `vu1fpga::data`, `gif::vu1_command` and `ring_store`.
+Test a single decode of a complete simple UNPACK. Give the worker an immutable descriptor and data in owned queue space.
+Keep EE-visible `CODE`, `NUM`, `TOP`, history and interrupt state synchronous. Keep the old path for split commands, stalls, masks and mode changes.
+First compare descriptors in shadow mode. Next write consecutive payloads directly into reserved queue space instead of an intermediate packet.
+Check state load, wrap, source reuse and `PublishVif1`. Never keep a pointer into mutable guest RAM after publication.
+
+**C3. Reduce transfer cost only if R1 shows useful CPU work.** Measure ring-full time separately from the copy cost.
+First batch adjacent ready writes in `gsfpga_gif_write` without a new FPGA protocol.
+Preserve the visibility barrier, ring wrap, partial progress, timeout and ordering at `LABEL`, reset, readback and sync.
+Bound batch length and age. Flush before the next consumer dependency. Reject a lower CPU time that increases starvation or display latency.
+If payload expansion dominates, model a compact DATA packet for one frequent UNPACK format in `vu1_port`.
+Compare the reconstructed qwords, addresses, masks and `RUN` order with the old stream before RTL. Include the cost of new logic in T2.
+
+**C4. Recover the remaining serial budget.** Use the new profile after C1 to C3.
+For repeated IOP blocks, test direct successors with a code generation check and the original interrupt deadline.
+For hot EE vector loops, test exact vector operations in a guarded region with the original slow path.
+Calculate the maximum gain from the measured share before each prototype. Stop if the remaining gap exceeds that bound for the proposed combination.
+Do not use the divergent IOP thread (K258), the R5F replay (K285) or a longer SPU2 queue (K320).
+
+### 23.7 M1 and I1: video and final integration
+
+**M1. Video.** Use the K320 input and `m15/win.sh` for frames 1500 to 3300. Do not use the menu input.
+Measure the IPU, motion compensation, DMA and sound separately. Use the video profile for C1 regions.
+Test one vector block of motion compensation before changes to the IPU. Keep the IDCT sum order and integer saturation.
+Compare all six video pictures, decoded blocks, audio samples and the transition to the cutscene.
+Record guest video cadence and HDMI cadence separately. The K298 worker cannot hide the immediate reads.
+
+**I1. Test matrix.** Use the same state, input and compiler family in four configurations.
+
+| Configuration | FPGA | Program | Question |
+|---|---|---|---|
+| A | Reference | Reference | What is the current spread? |
+| B | Reference | Candidate | Does the CPU use less time? |
+| C | Candidate | Reference | Does the FPGA need fewer clocks or meet timing? |
+| D | Candidate | Candidate | Does the whole system meet the stage? |
+
+Keep a compatible old protocol for C. Use the new protocol only in a separate D run.
+Alternate at least four runs per configuration and window. Reverse the order on the next boot.
+Use a paired median, range and the number of wins. Require at least three wins in four pairs and a gain above the A/A spread.
+If results overlap the noise, repeat or report no confirmed gain. Do not promote a candidate on one run.
+
+1. Run `make test` and the fork checks. Run directed nvc tests, the quick simulation and the full relevant regression.
+2. Compare the EE cycles, VU state, PATH1 stream, complete GS memory, eight fight pictures and six video pictures.
+3. Check timing, status flags, unknown commands, queue overflows, fence timeouts and audio underruns.
+4. Measure without capture first. Repeat with live HDMI, sound and the normal controller path.
+5. Report mean, p95, p99, maximum, missed deadlines, skipped jobs, repeated scans and audio drift for each workload.
+6. For 60/s, trace each new game frame through the flip event for at least 3600 consecutive active game refreshes.
+7. Check scanout with frame identifiers and vblank timestamps. A 30 Hz capture cannot prove 60 different pictures per second.
+8. Repeat after a new boot and a sustained run at operating temperature. Preserve the last known reference for recovery.
+
+**PASS for 60/s** requires correct game progress and a new game frame at each target refresh in the active test.
+It also requires timing closure, correct pictures and sound, and no lost frame or display event.
+If a stage fails, report the limiting measurement and the best stage that passed. Do not substitute frame scaling for the target.
+
+<a id="phase-one"></a>
+
+## 24. M14 phase 1: measurements and timing
+
+**Start here.** [R1a](#r1a) gives the reference report.
+The host can process the old files while the board runs VU45. VU44 is the reference for new comparisons.
+The aim of this phase is a repeatable comparison and a design that meets timing.
+The 25 ms target is the next performance test, not a condition for a useful timing change.
+
+| Order | Task | Input | Result to keep |
+|---|---|---|---|
+| 1 | R0a and R1a, host | Existing logs, CSV files and binaries | Local inventory, report tool and test cases |
+| 2 | R0b, board | R1a PASS and board approval | Reference spread and probe cost for each window |
+| 3 | R1b, CPU and FPGA | R0b and a separate probe program | Cost per thread, queue and frame, with unexplained time |
+| 4 | T0, host | VU44 settings and original test vectors | Reproducible simulation and route reference |
+| 5 | T1, GS | T0 PASS | One change to the tile path with a comparison |
+| 6 | T2, VU1 | T0 PASS | One independent change to the VU1 path with a comparison |
+| 7 | T3, integration | T1 and T2 results | Full route, decision and, if possible, board comparison |
+
+T0 can start after R0a. T1 and T2 do not depend on a board reservation.
+Record PASS, FAIL, BLOCKED or NOT RUN for each task. Include the command and the next task.
+
+<a id="r1a"></a>
+
+### 24.1 R0a and R1a: first task on the host
+
+**Host: PASS, 2026-12-12.** `firmware/recomp/scripts/p60-report.py` and its synthetic tests use only the Python standard library.
+Read `p60-fight.py` for the file format. Use no device access, child process or game data in the tests.
+The local input directory `D` is `firmware/build/zcu106/ubuntu24.04-console-rootfs/var/tmp/hb/gow2`.
+Use `firmware/build/zcu106/m14/` for local output. Do not change the input files.
+
+1. List each input path, size and SHA-256 in `inventory.json`. Include both bitstreams and the two programs from section 22.12.
+2. Check each local file against the SHA-256 values below. Mark missing historical metadata `unknown`.
+3. Use an explicit list of run names, frame limits, display modes and probe modes. Do not infer the configuration from file presence.
+4. Read `NAME.log` and, for probe runs only, `NAME.csv`. Use one row per run in `runs.csv`.
+5. Write diagnostics to stderr with the run name, field and reason. Return nonzero for invalid input.
+6. Compare the output with the tables below and sections 22.8 and 22.12. Keep full precision until output.
+
+Commands from the repository root:
+
+```sh
+D=firmware/build/zcu106/ubuntu24.04-console-rootfs/var/tmp/hb/gow2
+python3 firmware/recomp/scripts/test_p60_report.py -v
+python3 firmware/recomp/scripts/p60-report.py --root "$D" --set vu44-vu45 --out firmware/build/zcu106/m14
+```
+
+Host inventory on 2026-12-12. These hashes identify the files now. The old logs do not contain a manifest.
+Use `firmware/build/zcu106/` for the two bitstream paths and `D` for the other paths.
+
+| File | SHA-256 |
+|---|---|
+| `vu44/zcu106_hdmi_gs.bit.bin` | `db651cce7923e9a486fc1be3bd268a520842c6177c3fbf3a5b10edd62dd50a5c` |
+| `vu45/zcu106_hdmi_gs.bit.bin` | `3d19d0ce8a27323e0162a385d7cb0845a91c423e79c7ae6ae95df67b67086ec0` |
+| `vu/ps2run-c6b` | `9ac874ee6d89068173196bcf1d66a30af41ed0d9d24938e71ec0c428baa10506` |
+| `vu/ps2run-p61t` | `1a3d29e59b2f36d06ce8829d1c5a76bda566f95b972cdf1ee3e74a3163eecdeb` |
+| `sbp/s8900.state` | `7efb42d349d5db36829a4482ee13bc3559140345653f53d70fd4f03f33fe42c1` |
+| `sbp/presses.txt` | `589ee03e3c11fcf5de5fa62c9a5848ad6da19da88b3153633104d583e63a6e1d` |
+
+| Run names in the set | Design | Mode | Probe | Window |
+|---|---|---|---|---|
+| `p60_plain_9500`, `p60_plain_10300` | VU44 | none | no | A, B |
+| `p60_probe_9500`, `p60_probe_10300` | VU44 | none | yes | A, B |
+| `p60_live_9500`, `p60_live_10300` | VU44 | live | yes | A, B |
+| `vu45a`, `vu45b` | VU45 | live | yes | A, B |
+
+A is `(9500,10300]`, 800 frames. B is `(10300,11200]`, 900 frames.
+The archived runs have no live case without probes. R0b must supply that case.
+
+| Output fields | Rule |
+|---|---|
+| `name,design,start,end,mode,probe` | Use the input list. Include a reference to the inventory or manifest |
+| `wall_ms,emu_ms,vector_ms,render_ms` | Read one wall line and one CPU line for the exact limits. Match CPU fields by name |
+| `ee_frames,ee_cycles,flags,timeouts` | Require 11300, 55545314400, zero `CORE_STATUS` flags and zero fence timeouts |
+| `display,skipped,dropped,shown,flip_warnings` | Read separate ASYNC, GS and DRM records. Require `display + skipped = 2400` in this set |
+| `samples,clocks,busy,tex_wait,pairs,act,run,xstall` | Store sample count and integer totals. Add a per-frame field for each counter. Leave absent data empty |
+| `valid,comparison_ready` | An old log can pass the content checks without proof of a controlled comparison |
+
+Require DRM `640x480@60` for live runs. Count each `DRM wait for the flip: no event` line.
+Keep those warnings visible. They prevent a clean display result. The display totals cover all 2400 frames.
+`PS2_TIME` calls `gs::flush_and_wait()` at both limits. The CSV sampler observes `g_frames` independently.
+Do not replace wall time with the counter interval or assign a display warning to a window without a frame number.
+
+### 24.2 R1a: checks on the counter data
+
+1. Require the exact CSV header from `sample()` and both boundary frames. Reject empty, partial or duplicate rows.
+2. Check finite, strictly increasing timestamps and nondecreasing frame numbers. Require unsigned 32-bit counter values.
+3. Compute `delta = (new - old) % 4294967296` for each counter and each adjacent pair of rows.
+4. Sum the deltas first. Divide by 800 or 900, not by the number of samples.
+5. For this set, flag gaps above 1.5 s and clock errors above 2 ms as invalid.
+6. Calculate clock error as `abs(delta_clocks / 200000000 - delta_seconds)`. Permit a short final interval.
+7. Check `busy`, `tex_wait`, `act`, `run` and `xstall` against elapsed GS clocks with the same time tolerance.
+8. Flag `delta_pairs > 0.8 × delta_clocks + 320000` for review in this set. This screen allows 2 ms of tolerance.
+
+These are initial checks for this set, not universal hardware limits.
+The six files have a maximum interval below 1.009 s and a maximum clock error below 0.32 ms.
+The last interval of `vu45b` is about 5.37 ms. A reset can resemble a wrap.
+`vu1_port` adds the pairs of a complete program at once. Check program boundaries before rejection of a flagged interval.
+For new runs, record the boot ID and a reset sequence if available. Reject a change within a run.
+Report an ambiguous discontinuity as invalid. Historical files cannot prove the absence of all resets.
+
+| Host check from the original CSV | Rows | Sum of GS clocks | Sum of pairs | Sum of XSTALL |
+|---|---:|---:|---:|---:|
+| `p60_probe_9500` | 22 | 4193447497 | 2943157266 | 13361437 |
+| `p60_probe_10300` | 25 | 4809440239 | 3476855120 | 0 |
+| `p60_live_9500` | 23 | 4222782785 | 2942960760 | 0 |
+| `p60_live_10300` | 26 | 4820468911 | 3477140452 | 0 |
+| `vu45a` | 23 | 4213884581 | 2943148451 | 0 |
+| `vu45b` | 26 | 4814317379 | 3476967647 | 0 |
+
+**Acceptance:** eight valid rows, six counter records and exact totals. `vu45a` must show 19 skipped jobs, zero drops and two flip warnings.
+Test a valid wrap from `4294967290` to `7` (delta 13) and a total above 2³².
+Test a missing boundary, lost middle sample, clock reset, wrong cycle count, wrong mode and duplicate time line separately.
+Require an error for each fault. If local files are absent, report the archive comparison as BLOCKED.
+
+**Result:** `inventory.json` has 20 files. All six reference hashes match.
+The eight rows of `runs.csv` match the CPU and wall times of sections 22.8 and 22.12.
+All six counter files match the integer totals above and the per-frame values after rounding.
+`p60_live_9500` and `vu45a` each have two DRM warnings. All eight rows have `comparison_ready=False`.
+The archive has no boot manifest and no live control without probes. R0b supplies the new controls.
+
+### 24.3 R0b: board reference and noise
+
+1. Check board use and get approval before a hardware action. Use boot entry 3.
+2. Check VU44 against MD5 `11234f4b8594bc2e7a36381213740b8c`. Record the actual boot source and boot log.
+3. Create one manifest per run. Use the fields of section 23.2 plus boot ID, run order and return code.
+4. Include hashes of `sbp/s8900.state`, `sbp/presses.txt`, the disc, runner and `vu/ps2run-c6b`. Reuse hashes only for unchanged files.
+5. Record all `PS2_*` variables. Keep `PS2_EE_SCALE=1`, `PS2_AUDIO_ALSA=0` and `PS2_EVDEV=0` for this comparison.
+6. Run one warm-up per boot. Exclude it from the comparison. Record temperature before and after each run.
+7. Use `python3 p60-fight.py NAME 9500 --live` for A. Use `10300` for B. Add `--probe` only for P.
+8. Use a new name for each run. Include the boot, window, block and position in the name.
+
+Let U mean live without probes and P mean live with probes. Use two VU44 boots.
+On boot 1, run A then B. Use `U U P U` for each window.
+On boot 2, run B then A. Use `U P U U` for each window.
+This first screen costs 16 measured runs and two warm-ups. It is not the final candidate comparison.
+
+For each window, report the absolute U/U difference of each adjacent control pair and the difference between boot medians.
+Use the largest of these three values as the provisional noise limit. Report P minus the mean of its two U neighbors.
+Repeat the block if frequency, display mode or input changes. Do not remove a slow sample without a recorded cause.
+Use only U for the wall comparison in section 23.7. Check the eight pictures in a separate run.
+
+### 24.4 R1b: separate work from waits
+
+Use a separate program in the fork. Preserve the local probes in `gs/fpga.cpp` and `gs/queue.cpp`.
+Use an optional trace buffer per thread with a loss counter. Write the buffers after the last frame.
+Start with window B. Repeat on A only after the trace passes the checks.
+
+| Location | Record at the source | Question |
+|---|---|---|
+| `runtime/src/system.cpp`, `time_frames()` | Frame ID, wall and thread clocks before and after each boundary flush | How much time belongs to the final drain? |
+| `runtime/src/gs/queue.cpp`, `Ring::seal`, `Ring::publish` | Bytes, sequence, occupancy, copy completion and full or empty waits | Does the producer wait for the copier or the consumer? |
+| `runtime/src/gs/fpga.cpp`, `Fpga::route` and display path | Submission, fence, skipped job, flip request and event with the job ID | Where does a frame wait or disappear? |
+| `firmware/recomp/tools/gsfpga/gsfpga.c`, `gsfpga_gif_write` | Bytes, stores, free space checks, waits and pointer updates | Does the ring lack space or does the copy use CPU time? |
+| `gs_core_tb` and `vu1_port_tb` | Input gaps, accepted transfers, busy clocks and output stalls | What does the same work cost without producer gaps? |
+
+1. Use monotonic timestamps and thread CPU clocks. Propagate a sequence ID through the queues.
+2. Count frequent operations locally. Sample time in batches. Do not print a line per operation in the hot path.
+3. Use exclusive intervals for nested calls. Charge a ring wait once, not also as a copy.
+4. Separate CPU work and spin time. Label residual wall time as unknown without scheduler evidence.
+5. Compare CPU totals with `PS2_TIME`. Explain differences above 2 % or repeat with fewer probes.
+6. Match every job to a completion, skip or explicit pending state at the limits. Reject lost trace records.
+7. Replay identical input with the original gaps and with continuous input. Keep all dependencies and memory responses valid.
+8. Compare final state and output bytes before use of the clock difference. Report a divergent replay as FAIL.
+
+**Decision:** use CPU samples outside waits for C1 to C4. Use the continuous replay for G1 and V1.
+Report producer gaps separately. Do not subtract overlapping waits from wall time.
+If the probe changes the result above the R0b limit, use it for diagnosis only.
+
+### 24.5 T0 and T1: GS timing
+
+**T0. Baseline.** The source is `design_1_wrapper_timing_summary_routed.rpt` in each local bitstream directory.
+The table gives setup TNS in ns and the number of endpoints with negative setup slack.
+
+| Clock | VU44 TNS | VU44 count | VU45 TNS | VU45 count |
+|---|---:|---:|---:|---:|
+| GS, `clk_out1_design_1_gs_clk_0` | −4192.271 | 14164 | −2542.963 | 10187 |
+| VU1, `clk_out2_design_1_gs_clk_0` | −630.409 | 2990 | −943.064 | 3937 |
+| `clk_pl_1` | −2.014 | 83 | −0.006 | 11 |
+
+VU45 has better VU1 WNS but more VU1 failures than VU44. Compare path groups, not only the worst path.
+
+1. Run `source /opt/Xilinx/2025.2/Vivado/settings64.sh` for the make environment. Check `nvc --version`.
+2. Run `PLATFORM=zcu106 FLOW=recomp SIM_LEVEL=quick make sim GHDL="$PWD/firmware/recomp/scripts/nvc-ghdl.sh"`.
+3. Check the four original cases in section 22.10 with `TT_ZPART=false`. The wrapper calls nvc.
+4. Check the `core/zp` cases in `Makefiles/recomp/Makefile`. Require 560440 or 884585 clocks for the corresponding original case.
+5. Use the same simulator, seed, generics and inputs for all RTL comparisons. Keep a separate test with board settings.
+6. Derive a local control file from `vu45.env`. Replace `GS_TT_ZPART=1` with `GS_TT_ZPART=0` once.
+7. Save a full control route with the current sources and all experiments off. Keep the archived VU44 and VU45 files intact.
+
+The local output directory is `firmware/build/zcu106/m14/`. Use `HDL_OUT="$PWD/firmware/build/zcu106/m14/hdl-quick"` for the quick run.
+`t0-zp/` uses the four `core/zp/f131089_s2_p*_l2` stimuli from `recomp/hdl-quick/` and the generics of section 22.10.
+`t0-board/` uses the same stimuli and four changes for the GS configuration of the board:
+
+```text
+-gTT_SET_BITS=6 -gTT_SUFAST=true -gPERF_CLASS=true -gTEX_PREF=true
+```
+
+Both tests use `TT_ZPART=false` and `MEM_READY=1`. Compare each memory file and picture with its CPU reference.
+Only the original `core/zp` configuration must match the clock counts in section 22.10.
+The second test is a simulation of `gs_core`, not a board measurement.
+
+**T1a. First experiment, no extra state.** The GS path has 13 logic levels and includes `g_haz.p_haz`.
+In `firmware/recomp/hdl/gs/gs_tile.vhd`, `direct` requires `not reads`. The final condition of `haz` requires `reads`.
+Thus a direct launch needs no address match. Test a separate enable for the direct path:
+
+```text
+direct = run AND NOT reads AND (rq_cnt /= 0) AND (rq_ph OR infl < RFD)
+```
+
+Use the original `rq_ok` for reads. Keep `first_rq`, `launch`, `l_mask` and the response path intact.
+Assert equality with the old `direct` each clock in simulation. Check the synthesized logic cone.
+If synthesis already removes this dependency or restores it, stop T1a before a full route.
+
+**T1b. Fixed physical slots.** Use this experiment if the queue comparison still limits the read request.
+The two circular queues each have 16 slots. A valid bit here means that an older tile can block the next read.
+
+1. Set the tile bit at `tf_rq` only when the request pointer advances. Do not use `first_rq` for a two-read tile.
+2. On `r_v`, clear the bit at `tf_po` and set the result bit at `rf_wr` together.
+3. Clear the result bit at `rf_rd` on `rf_pop`, including a result without writes. Clear both maps on reset.
+4. Resolve simultaneous updates with the next queue state. Include wrap and retirement with a new entry at the same slot.
+5. Compare fixed slots `tf(i)(41 downto 25)` and `rf_a(j)(33 downto 17)` with `e_rq(41 downto 25)`.
+6. Reduce only valid matches. Keep the gates for `CHAIN`, `xm` and `reads`. Keep the second request phase independent.
+7. Assert bit counts of `tf_cnt - rq_cnt` and `rf_cnt`. Compare the old and new hazard decisions each active clock.
+
+Test direct, one-read, two-read and copy cases. Include repeated addresses, partial masks, stalled reads, stalled writes and reset.
+Force both queues through wrap. Compare accepted requests, addresses, masks, write bytes and cycle counts.
+Require equal memory, equal pictures and no extra clock for T1a or T1b.
+Test the request register of section 23.3 only if both changes fail. Measure its extra latency separately.
+
+### 24.6 T2 and T3: VU1 and integration
+
+**T2a. Local lane comparison.** The VU45 path has 15 logic levels from `tl_reg[2][4]_replica` to `dm_reg_0/DINADIN[5]`.
+It includes `pend_l[18]`. The scalar core already checks individual lanes. This task changes the logic structure only.
+
+1. Trace `p_pend_l` in `vu_upper.vhd` through `vu1_core.vhd` to `i_pend_l` in `vu_lower.vhd`.
+2. Compare each valid destination directly with `fs` and `ft` near the lower decoder. Use the original lane order.
+3. Apply `hz_ls`, `hz_lt` and `hz_ld` with their original enables. Exclude VF0 and invalid stages.
+4. Exclude stage `LAT` only under `LEAN_ON and LBYP`. Keep the original load, hold and branch rules.
+5. Compare the new hazard decision with the old one each clock before it controls issue.
+6. Test partial writes, broadcast, dependent stores, same-cycle write-back, `XGKICK`, host access, reset and branch delay slots.
+7. Compare issue clocks, PC sequence, VF and VI writes, flags, memory bytes and PATH1 data in both VU1 testbenches.
+
+**T2b. Separate store data from permission.** Use only if `p_dm_w` in `vu_lower.vhd` still limits the design.
+Preselect SQ and ISW data from the decoded word. Keep the host data when the host owns the port.
+Keep the original `mem_use`, `dm_a` and `dm_we` rules. Test a stalled store together with a host write.
+Reject any change to BRAM inference, port ownership or visible write order.
+
+**T3. Route decision.** Use the usual build procedure with the local control or candidate file for both Vivado commands.
+Use `systemd-run --user --scope -p MemoryMax=48G -p MemorySwapMax=0` for every Vivado run.
+
+1. Run `PLATFORM=zcu106 FLOW=recomp SIM_LEVEL=full make sim` before a bitstream. Save the command and log.
+2. Compare control, GS alone and VU1 alone before a combined route. Omit a variant that fails simulation or synthesis.
+3. Save settings, source revision, route strategy, reports and hashes under separate build names.
+4. Compare the 50 worst distinct endpoints per clock. Record WNS, TNS, failure count, hold, pulse width and resources.
+5. Examine `clk_pl_1` from PS8 SAXIGP3 to `frmbuf_rd` separately. Report unresolved paths even if GS and VU1 pass.
+6. Require zero setup, hold and pulse width failures. Check clock crossings and explain all unconstrained paths.
+7. If timing fails, record the new dominant path. Use a lower-clock control only with new budgets from section 23.1.
+8. After timing PASS and board approval, repeat R0b with the candidate. Apply the paired comparison of section 23.7.
+
+**Exit report:** give the fastest clock pair that passed a full route, the measured spread and the remaining time per unit.
+Report the eight picture checks, menu result, EE cycles and display warnings separately.
+If no route passes, mark timing FAIL and the release comparison BLOCKED. Keep the next action specific to a measured path.

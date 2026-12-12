@@ -1701,6 +1701,29 @@ Status: 2026-11-21
   - The frame time does not follow (86.35 ms to 85.80 ms): the vector-unit thread (84.84 ms) sets it.
   - Sim: `core_random` feature 4096 now ends with 24 triangles with an empty box (outside of a small SCISSOR, or between two pixel centres). In 3 runs `gs_core` dropped 13 to 50 triangles. Picture and memory are equal to the CPU GS.
 
+- **K321 Class counters need different checks in `gs_core_tb`** (2026-12-12, M14-T0, nvc).
+  - With `PERF_CLASS`, counter 11 counts busy clocks without an active source. It does not count texels.
+  - With `DUAL_WR` in class mode, counters 8 and 9 count issue events. They do not count memory transfers.
+  - Use the counter map in `gs_core.vhd`. The sum of classes 4, 5, 10 and 11 cannot exceed the busy clocks.
+  - All four initial board configuration tests failed the old texel check.
+  - Repeat with the corrected testbench (nvc): PASS in all four cases. 559625 clocks for PSM 00 and 01, 884585 for 02 and 0A. Memory and pictures are equal to the CPU reference.
+- **K322 The worst path of VU45 is not the largest timing problem** (2026-12-12, M14-T1, report of the routed checkpoint).
+  - Method: `get_timing_paths` with one path for each endpoint, grouped by the names of the start and the end registers.
+  - GS clock: 10187 endpoints fail. The tile and result FIFOs of `gs_tile` start 785 of them, also the worst one (−1.037 ns).
+  - Estimate on the same placement without these start points: 10038 endpoints, WNS −0.974 ns, TNS −2449 ns. Most endpoints also fail from a different start point.
+  - About 2800 GS endpoints are in the PATH1 buffer `sb` of `vu_p1ddr`. They start at the block RAMs of the PATH1 FIFO. Eight block RAMs are a chain without an output register.
+  - VU1 clock: 3937 endpoints fail. 3415 of them are paths from `tl` (stages of `vu_upper`) to the VF registers, through the hazard check of the lower word.
+  - Estimate without the start points `tl`: 2590 endpoints, WNS −0.590 ns. The path inside `vu_fmac` is then the worst.
+  - Rule: count the endpoints of each path family before a timing change. Two routes with almost the same sources differ by 1650 ns in the GS TNS (VU44 and VU45).
+- **K323 Three timing options are correct on the board, but the route VU46 has more failing paths** (2026-12-12, M14-T1 and M14-T2a).
+  - `TILE_RQ=2` (`gs_tile`): the address stage writes the address compare into a table. `TILE_RQ=1` only removes the address check from `direct`. The decisions are equal to the old form in each clock (nvc).
+  - `VU_PF_REG` (`vu_xfifo`): output register of the PATH1 FIFO. It costs one clock of latency and keeps the full rate.
+  - `VU_FAST` bit 128 (`HZLOC`, `vu_lower`): the hazard of a lower word compares the stages of `vu_upper` directly. It needs the bits 1 and 32. 699 VU1 programs of the fight gave equal issue traces.
+  - Out of context: `gs_tile` at 5 ns improves from WNS 0.325 ns to 1.272 ns and loses about 1400 LUTs. `vu1_core` at 6.25 ns shows no gain (+0.027 ns to −0.162 ns).
+  - Route VU46 (the three options on VU44): WNS −0.954 ns, but TNS −7672 ns and 22149 failing endpoints. The route needed 49 minutes, VU45 needed 15 minutes. The cause is not known.
+  - Board: the pictures are equal to the reference (8 of the fight, 55 of the video). The frame times do not change (`PLAN_PERFORMANCE.md` section 22.12a).
+  - Rule: an out of context gain does not predict the result of the full route.
+
 ## 16. CPU performance
 
 - **K27 Board run** (2026-11-07, entry 8, Ubuntu 24.04 over NFS, the aarch64 builds of M3, CPU GS, `--frames-dir`).
@@ -3708,7 +3731,7 @@ The entries from K149 are in the sequence of the work. They name the bitstream a
 
 - **K288 A rewrite of the VU1 programs cannot remove enough pairs for 20 ms: NOP pairs are 1.7 % of the pairs, and a new pairing of the upper and lower words gives at most 1.7 % inside the blocks** (2026-11-24, x86-64, fight frames 9700 to 9709 and 10500 to 10509).
   - Question: 50 pictures each second (20 ms) need VU1 below 20 ms. At 160 MHz and one pair for each clock, the 4.06 M pairs of a fight frame need at least 25.4 ms (K276). Thus VU1 must do about 28 % fewer pairs (at 0.935 pairs for each clock).
-  - Record: fork branch `exp/vu1-pairs` (`883ef9e`), `PS2_THREADS=0 PS2_GS=cpu PS2_VU_INTERPRET=1 PS2_VU_PAIRS=<file>,<first frame>,10`, fight from `sbp/s8900.state`. The file has the code of each VU1 call and the address of each pair that ran. It contains game code: it stays in the scratch folder and was deleted after the evaluation.
+  - Record: a local branch of the fork, `PS2_THREADS=0 PS2_GS=cpu PS2_VU_INTERPRET=1 PS2_VU_PAIRS=<file>,<first frame>,10`, fight from `sbp/s8900.state`. The file has the code of each VU1 call and the address of each pair that ran. It contains game code: it stays in the scratch folder and was deleted after the evaluation.
   - Evaluation: `firmware/recomp/tools/vu1model/vu1pairs.py <file> 10 3 1`. The rules are in the head of the script.
   - Results for each frame:
 
@@ -3781,6 +3804,388 @@ The entries from K149 are in the sequence of the work. They name the bitstream a
   - VU44 (VU43 values and `GS_VU_PB_LOG2=12`): md5 `11234f4b8594bc2e7a36381213740b8c`, 180684 LUTs, 296.5 of 312 BRAM tiles (VU43: 282). WNS −1.014 ns (GS clock), −0.814 ns (VU clock). It is a measurement bitstream.
   - Board (`m14/v44.sh`, 3 runs each in turn): `vu/ps2run-p61t` 28.12, 28.09 and 28.10 ms (VU43: 28.14 to 28.20 ms), `vu/ps2run-p60h` 28.18 to 28.19 ms (VU43: 28.24 to 28.25 ms). EE cycles 55545375724, 8 of 8 pictures equal to `sbp/f_q17`.
   - Counters in part B: VU1_RUN 97.0 % to 97.2 % of the time, pairs each second 145.1 M to 145.4 M (+0.2 %). The Estimate of K280 (about 0.15 ms in the window) was too high: most PASS packets do not come between two programs that follow each other at once, and a RUN after a large IMAGE packet waits at its first XGKICK.
+- **K294 With the US image the emulation thread is the limit in the two parts of the fight. The intro video needs 48.3 ms for each frame, and the IPU emulation is the largest part** (2026-12-05, board VU44, `vu/ps2run-p61t`, `m15/base1.sh`, `m15/pfmv.sh`).
+  - Runs (`m15/win.sh`, one run each, `PS2_EE_SCALE=1`, no display):
+
+    | Window | Frame | Emulation thread | Vector units | Render |
+    |---|---:|---:|---:|---:|
+    | Fight part A, frames 9500 to 10300 | 27.18 ms | 26.97 ms | 20.97 ms | 18.41 ms |
+    | Fight part B, frames 10300 to 11200 | 27.11 ms | 27.01 ms | 20.73 ms | 19.30 ms |
+    | Intro video from the boot (cross at frames 400 and 500), frames 1500 to 3300 | 48.33 ms | 48.30 ms | 0.43 ms | 0.89 ms |
+
+  - Part B needs 27.1 ms, and the emulation thread sets the frame. Thus the budget of section 19 of `PLAN_PERFORMANCE.md` is not true for this workload. A faster VU1 gives no frame gain now.
+  - The stops of the intro video in the live run come from the emulation thread, not from the GS or VU1 (K225 is about the cutscene after the video). The GS and VU1 have almost no work in the video.
+  - PMU samples of the video (`vb/perfsamp`, 30 s from 45 s, 2000 Hz, 66998 samples, `m15/pfmv.samp`), emulation thread:
+
+    | Area | Share |
+    |---|---:|
+    | IPU: `peek` 19.8 %, `decode_macroblock` 9.4 %, `convert` 6.1 %, `step` 3.2 %, `read32` 1.2 %, `vector` insert 1.1 % | 40.8 % |
+    | DMAC and the IPU channels (`run_chain`, `ipu_push`, `ipu_pull`, `ipu_push_many`) | 7.4 % |
+    | EE code of the units `006B`, `006C` and `006C_slow` (guest addresses 0x002AC000 to 0x002B3FFF) | 30.3 % |
+    | Other EE code and the slow memory access functions | about 12 % |
+
+  - The units `006B` and `006C` hold the MPEG library of the game. The disassembly shows 14 short loops that wait for the IPU busy bit (bit 31 of 0x10002010 or 0x10002004) or for the end of the DMA channel 9 to the scratchpad (bit 8 of 0x1000D400). The loops read IO registers, thus they run in the slow function `unit_006C_slow` (5.3 % of the samples), together with `slow_ld32` (1.1 %) and `ipu::read32` (1.2 %). The hot functions `006B` and `006C` (25 %) do the other work of the library. It also shows loops with MMI instructions that move the decoded pixels. The share of each loop is not known.
+  - The IPU code of the fork had an AVX2 path for the colour conversion, but no NEON path. Thus the board used the scalar code (NEON path: K295).
+  - The other threads have almost no work in the video: SPU2 render 6595 samples, the render thread 1121 samples (emulation thread 58432).
+- **K295 Reproducible board build of the US units with a profile of the fight and the video, and a NEON colour conversion of the IPU: the intro video needs 37.4 ms in place of 48.4 ms. The fight is 0.16 ms slower than `p61t`** (2026-12-05, board VU44, fork `fc1eeea` and `94795a6`, `m15/us1.sh`, `m15/us1n.sh`, `m15/us2.sh`, `m15/us3.sh`).
+  - Cause: the IR profile of `p61t` (`gow2-fight-ir58.profdata`) has only the fight. All IPU functions had the count 0, thus clang compiled them as cold code. The build tree and the `--hot-inline` list of `p61t` are lost.
+  - Build: `firmware/recomp/scripts/gow2-board-build.sh <units> <build dir> gen|use [profile]`. The units, the profiles and the build dirs are in `firmware/build/zcu106/recomp/gow2-us/` (game data, not in a repository).
+
+    | Units | eerecomp options of the US ELF `SCUS_974.81` |
+    |---|---|
+    | `gen0` | `--hot-split --guard-groups --group-base --defer-high` |
+    | `gen1` | the same and `--hot-inline all` |
+
+  - Profile runs with the instrumented build (`m15/pgo1.sh`, `m15/pgo2.sh`): the fight from `sbp/s8900.state` and the intro video from the boot. `llvm-profdata-18 merge` makes one profile. An IR profile of `gen0` does not agree with `gen1` (hash mismatch in 104 functions). Thus each unit set needs its own profile.
+  - NEON colour conversion (`convert_block_neon`) and `bits_at` with one load. Test `ps2iputest`: 0 of 200000 random blocks differ from the plain version (x86-64 AVX2 and AArch64 under qemu).
+  - Board, video from the boot (frames 1500 to 3300) and fight (frames 9500 to 11200):
+
+    | Program | Units, profile | Video | Fight |
+    |---|---|---:|---:|
+    | `vu/ps2run-p61t` | old units, fight only | 48.44 ms | 27.01 ms to 27.22 ms (8 runs, 7 of them 27.01 ms to 27.05 ms) |
+    | `vu/ps2run-us1f` | `gen0`, fight only | 41.27 ms | 27.28 ms, 27.30 ms |
+    | `vu/ps2run-us1v` | `gen0`, fight and video | 38.33 ms, 38.29 ms | 27.31 ms, 27.30 ms |
+    | `vu/ps2run-us1n` | `gen0`, fight and video, NEON | 37.38 ms, 37.37 ms | 27.29 ms to 27.42 ms |
+    | `vu/ps2run-us2n` | `gen1`, fight and video, NEON | 37.44 ms | 27.19 ms to 27.21 ms (6 runs) |
+    | `vu/ps2run-us3w` | `gen1`, fight 4 times and video, NEON | 36.48 ms | 27.23 ms to 27.25 ms |
+    | `vu/ps2run-us3f` | `gen1`, fight only, NEON | 40.77 ms | 27.19 ms to 27.21 ms |
+
+  - Checks: EE cycles 16714792837 (video) and 55545314400 (fight) in all runs. `us1n`: 6 of 6 video pictures (frames 1800 to 3300) equal to the host CPU GS with the FIXED variables (`gow2-us/vref`). `us2n`: 8 of 8 fight pictures equal to `sbp/f_us44a`.
+  - The weight of the fight in the profile does not change the fight time. The difference of 0.16 ms to `p61t` comes from the units or the lost `--hot-inline` list, not from the video part of the profile.
+  - Rule: make a new profile for each change of the units, with the fight and the video. Keep the profiles out of the scratch folder.
+- **K296 Code prefetch by a helper thread (C1): a load on another core brings a code line into the shared L2, but a keeper thread makes the fight slower. Stopped** (2026-12-05, board VU44, `vu/ps2run-p61t`, `m15/pl1i.sh`, `m15/kab.sh`, `m15/kab2.sh`).
+  - Gate (a), board benchmark `xcore` (scratch): 4096 random code lines in 64 MiB, after 16 MiB of other loads. Time for each call on core 0 (core 2 gives the same values):
+
+    | Case | Time for each call |
+    |---|---:|
+    | Cold (line not in L2) | 237 ns to 247 ns |
+    | `prfm pldl2keep` on the same core before the calls | 61 ns |
+    | `ldr` of the line on core 1 before the calls | 61 ns to 64 ns |
+    | The same calls again (L1) | 52 ns |
+
+    Result: a data load on another core puts the code line into the shared L2. The gate passes.
+  - PMU samples of the fight on the event L1I refill (raw event 0x01, one sample for each 500 events, 30 s): the emulation thread has 30980 different code lines. The 4096 most frequent lines (256 KiB) have 66 % of the samples, 8192 lines 81 %, 16384 lines 93 %.
+  - Test `keeper` (scratch): a thread on CPU 3 maps the program file and reads one word of each of the listed lines in a loop. Fight, frames 9500 to 11200:
+
+    | Keeper | Pause between passes | Frame | Emulation thread |
+    |---|---|---:|---:|
+    | None (4 runs) | | 27.01 ms to 27.03 ms | 26.89 ms to 26.91 ms |
+    | 4096 lines | None | 30.19 ms, 30.19 ms | 30.12 ms |
+    | 8192 lines | None | 30.76 ms, 30.79 ms | 30.71 ms to 30.73 ms |
+    | 4096 lines | 1 ms | 28.14 ms | 28.12 ms |
+    | 4096 lines | 3 ms | 27.88 ms | 27.86 ms |
+    | 8192 lines | 1 ms | 28.98 ms | 28.96 ms |
+
+  - The keeper makes the emulation thread slower in all cases. Possible cause (not measured): the keeper adds L2 and DDR traffic, and most of its lines are already in the L2 when the emulation thread needs them. There is no free core: CPU 2 has the emulation thread, CPU 3 has the vector-unit thread (about 50 %), and CPU 0 and CPU 1 have the other threads.
+  - Rule: do not use a helper thread to keep code in the L2. A prefetch must know the next code lines in time (an order of units for each frame), and this is a different design.
+
+- **K297 Spin skip for the wait loops of the MPEG library (I3): the loops are short. The gain is near zero, and the board video is 0.5 ms slower. Stopped** (2026-12-05, host x86-64, board VU44, `m15/us4s.sh`).
+  - The ELF has 17 short loops in 0x002AC000 to 0x002B3FFF that read one IO register and branch back: IPU_CTRL (0x10002010) and IPU_CMD (0x10002004) with the busy bit, bit 8 of the CHCR of the DMA channel 9 (0x1000D400), and one word.
+  - The fork has a generic spin skip (`hw.cpp`, `spin_watch`) for INTC_STAT and the GS CSR. Test change: a short way in `slow_ld32` for the IPU registers and the DMA CHCR with `spin_watch`. Without the short way, `resolve` increments `g_slow_seq` at each access, and `spin_watch` never sees a fixed point.
+  - Host count, intro video from the boot to frame 2400 (temporary counter, not in the fork):
+
+    | Register | Reads | Reads with the same value as the read before | Longest run |
+    |---|---:|---:|---:|
+    | 0x10002010 IPU_CTRL | 6124492 | 2856143 | 8082 |
+    | 0x10002020 IPU_BP | 2741514 | 0 | 0 |
+    | 0x1000D400 CHCR channel 9 | 554085 | 0 | 0 |
+    | Other DMA channels | less than 8000 each | | |
+
+  - Result: about 1500 repeated reads for each video frame. At 9 EE cycles for each pass, this is about 0.2 % of the EE cycles. The host time is less than 0.1 ms for each frame. Thus the 6 % of `unit_006C_slow` is the work of the library, not a wait.
+  - The skip did not start in the host run and in the board runs (skipped cycles 16984744, the same value as without the change). The cause was not examined.
+  - Board (`vu/ps2run-us4s` against `vu/ps2run-us2n`, 2 runs each in turn): video 37.92 ms and 37.97 ms against 37.46 ms and 37.48 ms. Fight 27.25 ms and 27.20 ms against 27.20 ms and 27.20 ms. The profile of `slow_ld32` did not agree with the changed function (hash mismatch). EE cycles equal, 6 of 6 video pictures equal on the host.
+  - Rule: the host build `build/native-gow2` links the prebuilt library `build/runtime-native-1912897486/libps2runtime.a` (`PS2_RUNTIME_LIB`). After a change of the runtime, build this library first (`ninja -C build/runtime-native-1912897486 ps2runtime`). Else the host run uses the old runtime.
+
+- **K298 IPU on a worker core (I2): the game gives the IPU about 5000 small commands for each video frame and reads each result at once. A worker can overlap at most 15 % of the IPU time. Stopped** (2026-12-05, host x86-64, temporary probe, not in the fork).
+  - Probe: the host time of each `ipu::step` call, and the host time until the next point where the EE can see a result of the IPU: `preempt` (interrupt delivery), an IO access (`resolve` and the IPU short ways in `memory.cpp`) or a system call. Bound of the overlap for each step: the smaller of the two times. Intro video from the boot, frames 1500 to 2400:
+
+    | Value | All slow accesses are sync points | Only IO accesses are sync points |
+    |---|---:|---:|
+    | IPU time | 1.089 s | 1.085 s |
+    | Steps (each one followed by a sync point) | 4549196 | 4549196 |
+    | Sum of the times to the next sync point | 0.206 s | 0.201 s |
+    | Bound of the overlap | 0.164 s (15 %) | 0.162 s (15 %) |
+
+  - IPU commands of the run (frames 0 to 2400): VDEC 2223618, FDEC 1862246, BDEC 489229, CSC 1008, others less than 2000. The MPEG library of the game decodes the macroblock headers with VDEC and FDEC, one symbol for each command, and reads the result at once.
+  - Result: a sync point comes about 45 ns after each step on average. A handoff to another core costs more than the gain: 5000 handoffs for each frame, and the bound on the board is about 15 % of the IPU part (about 2 ms).
+  - Rule: make the IPU faster on the emulation thread (I1). A useful target is the cost of each small command (VDEC, FDEC): about 4100 of them for each video frame.
+
+- **K299 IPU input with zero bytes behind the end and a byte copy for CSC (step 2 of I1): the intro video needs 31.7 ms in place of 37.4 ms** (2026-12-05, host x86-64, board VU44, fork `64f769e`, `m15/us5.sh`, `m15/us6.sh`).
+  - Line profile (`-gline-tables-only`, `vu/ps2run-us2g`, `m15/pfmv3.samp`): the byte loop of `bits_at` (the case with less than 8 bytes to the end of the input) had about 10 % of the emulation thread, and `bits_at` in total about 12 %. The IPU FIFO holds at most 128 bytes (`kFifoBytes`), thus the read position is often near the end of the input.
+  - Change in `ipu.cpp`:
+    - The class `Input` replaces the `std::vector` `g_in`. Its storage always has 8 zero bytes behind the input. Thus `bits_at` and `window` read 8 bytes with one load at each position inside the input. The bytes behind the end read as zero, the same as with the loop.
+    - CSC copies the 384 bytes of a macroblock with one `memcpy` when the read position is on a byte boundary and the input has the bytes.
+    - The methods of `Input` are always inline. This is not necessary (K300).
+  - Tests: `ps2iputest` PASS. Host: EE cycles 16714792837 and 6 of 6 video pictures equal to `gow2-us/vref`.
+  - Board (video frames 1500 to 3300, fight frames 9500 to 11200, runs in turn):
+
+    | Program | Change | Video | Fight |
+    |---|---|---:|---:|
+    | `vu/ps2run-p61t` | old base | | 27.03 ms to 27.08 ms |
+    | `vu/ps2run-us2n` | K295 | 37.41 ms to 37.48 ms | 27.24 ms to 27.27 ms |
+    | `vu/ps2run-us5b` | this change, old profile `us2v` (K300): `read32`, `write32`, `step`, `commit`, `reset` and `state` without profile | 31.83 ms to 31.98 ms | 27.27 ms, 27.28 ms, 27.28 ms |
+    | `vu/ps2run-us6b` | this change, always inline, own profile `us6v` | 31.71 ms, 31.74 ms | 27.22 ms, 27.24 ms, 27.25 ms |
+
+  - Checks: `us5b` and `us6b` each 6 of 6 video pictures and 8 of 8 fight pictures equal (`sbp/f_us44a`). EE cycles 16714792837 and 55545314400.
+  - PMU samples of the video with `us6b` (`m15/pfmv4.samp`, 58368 samples of the emulation thread): IPU (`write32` with the inlined decoder) 26.1 %, `ipu::read32` 1.8 %, EE code of the MPEG library (`unit_006C`, `unit_006B`, `unit_006C_slow`) 39.9 %, DMAC (`run_chain`, `ipu_push_many`, `ipu_pull`) 8.1 %. The IPU lines are flat now: IDCT about 6 %, colour conversion about 5 %, coefficient decoder about 3 %.
+
+- **K300 `gow2-board-build.sh` kept the old profile in a build dir that it configured a second time. Fixed with `cmake --fresh`** (2026-12-05, host).
+  - Cause: the toolchain file puts the PGO flags (`-fprofile-instr-use=<file>`) into `CMAKE_CXX_FLAGS_INIT`. CMake uses this value only at the first configuration of a build dir and then keeps `CMAKE_CXX_FLAGS` in the cache. A new `-DRECOMP_PGO_USE` changes nothing.
+  - Effect: `vu/ps2run-us5b` (K299) used the profile `us2v` of the build dir of the first try. The test program with NEON MMI functions used the profile `us6v`. Both had hash mismatches in the functions that the change touched. The first explanation (the pre-inliner of the instrumented build) was wrong.
+  - The other programs of K295, K297 and K299 came from new build dirs and used the correct profile: `us1f`, `us1v`, `us1n`, `us2n`, `us3w`, `us3f`, `us4s` and `us6b`.
+  - Fix: the script configures with `cmake --fresh`. Check: `ninja -C <build dir> -t commands ps2run | grep profile-instr-use` shows the profile, and `grep -c "hash mismatch" <build dir>/ninja.log` gives 0.
+  - Rule: after each build with a profile, count the hash mismatches in `ninja.log`. More than a few means a wrong profile or a profile of other code.
+
+- **K301 MMI interleave and pack operations as vector shuffles (step 1 of the MPEG library): the intro video needs 31.07 ms in place of 31.78 ms** (2026-12-05, board VU44, fork `985d26d`, `m15/us7.sh`).
+  - Line profile of the video with `us6b` (`m15/pfmv4.samp`, the units mapped to the PS2 labels with `-gline-tables-only`): the EE code of the MPEG library is flat. The hottest label has 2.4 % of the emulation thread. The MMI helpers of `mmi.hpp` have 5.8 %: `pextlb` 1.9 %, `pextub` 1.0 %, `paddh` 0.7 %, `ppacb` 0.4 %. The memory helpers of `memory.hpp` (`fast_ok`, `load`, `store`, `hld128`) have about 6.4 %.
+  - Cause: on AArch64 the lane loops of `PS2_LANES` give `ST2` for `pextlb` (an interleaved store, and the next 128-bit load of the register waits for it) and a loop of 32 byte loads and stores for `ppacb`. `paddh` and `pmaxh` already give one vector instruction.
+  - Change in `mmi.hpp` (AArch64 with clang): `pextlw`, `pextuw`, `pextlh`, `pextuh`, `pextlb`, `pextub`, `ppacw`, `ppach`, `ppacb`, `pinth` and `pinteh` are a `__builtin_shufflevector` of the two registers. An empty `asm` statement keeps the result in a register, else LLVM makes `ZIP1` and the store one `ST2` again. Each operation is now one `ZIP`, `UZP` or `TRN` instruction and one `STR Q`.
+  - Test `ps2mmitest` (new): the 11 operations against the lane formulas, 20000 random register pairs each, also with the destination equal to a source. 0 of 660000 checks differ (AArch64 under qemu and x86-64).
+  - Board, profile `us7v` of this code (0 hash mismatches, K300):
+
+    | Program | Video, 2 runs | Fight, 3 runs |
+    |---|---:|---:|
+    | `vu/ps2run-us6b` | 31.80 ms, 31.77 ms | 27.23 ms, 27.23 ms, 27.23 ms |
+    | `vu/ps2run-us7b` | 31.07 ms, 31.06 ms | 27.23 ms, 27.23 ms, 27.22 ms |
+
+  - Checks: 6 of 6 video pictures and 8 of 8 fight pictures equal, EE cycles 16714792837 and 55545314400.
+
+- **K302 MMI shifts by an immediate and QFSRV as vector instructions: no gain** (2026-12-05, board VU44, `m15/us8.sh`, not committed).
+  - `psllh`, `psrlh`, `psrah`, `psllw`, `psrlw` and `psraw` wrote each lane into the destination. With the destination equal to the source, clang made 8 scalar loads, shifts and stores. A local result gives one `USHR` or `SSHR`. `qfsrv` stored two quadwords on the stack and loaded one across both. One `TBL` over the two registers replaces this.
+  - Board, `vu/ps2run-us8b` (profile `us8v`) against `us7b`: video 31.02 ms and 30.98 ms against 31.01 ms and 31.06 ms. Fight 27.25 ms (3 runs) against 27.22 ms to 27.23 ms.
+  - Result: no gain in the video, the fight 0.03 ms slower. We do not keep the change of `mmi.hpp`. The test `ps2mmitest` now also checks the shifts and `qfsrv` (1540000 checks, PASS).
+- **K303 IDCT and DCT tables of the IPU: the intro video needs 30.25 ms in place of 31.08 ms** (2026-12-05, board VU44, `m15/us9.sh`).
+  - Line profile of the video with `us8l` (`m15/pfmv5.samp`, emulation thread): `idct` 8.1 %, `convert_block_neon` 7.5 %, `decode_block` 4.6 %. In `idct`: the second pass 3.8 %, the rounding 1.1 %, the search for non-zero coefficients 1.1 %. In `decode_block`: the load of the DCT table entry 1.9 %.
+  - The DCT tables had 65536 entries of 4 bytes (256 KB each). Each code reads the entry at the next 16 bits of the input, thus at an almost random position. The L1 data cache of the A53 has 32 KB.
+  - Changes in `ipu.cpp`:
+    1. Two-level DCT table: 1024 entries for the first 10 bits, and 64 entries for each prefix of a longer code (only the codes with six leading zero bits). `DctLookup::at` gives for each index the entry of the flat table.
+    2. `idct`: cos(0) is exactly 1. Thus a block with only row 0 has eight equal output rows, and a block with only coefficients of column 0 has constant output rows. The sums for these shapes are the same sums in the same order. The histogram of the video: 10 % of the blocks only row 0, 12 % only column 0.
+    3. `idct`: the rounding uses `FCVTMS` (floor and conversion in one instruction) and a narrow to 16 bits. The search for non-zero coefficients has no branch.
+  - Tests (`ps2iputest`, AArch64 under qemu and x86-64): 0 of 200000 random blocks differ from the plain 8 x 8 x 8 sums. 0 of 131072 table entries differ from the flat tables. A changed factor in the column 0 path gives FAIL (122 blocks).
+  - Board, `vu/ps2run-us9b` (profile `us9v`) against `us7b`: video 30.25 ms and 30.26 ms against 31.08 ms and 31.08 ms. Fight 27.30 ms to 27.32 ms against 27.29 ms to 27.34 ms. Pictures 6 of 6 and 8 of 8 equal, EE cycles equal.
+  - A pair of rows y and 7 - y cannot share the products: the table values are not exactly symmetric (26 of 32 pairs differ in the last bits).
+- **K304 Colour conversion of the IPU with 16-bit products and VST4: the intro video needs 28.74 ms in place of 30.28 ms** (2026-12-05, board VU44, `m15/usa.sh`).
+  - The old NEON version (K295) calculated 4 pixels in each vector with 32-bit values and assembled the RGBA words with shifts and OR operations.
+  - New version: one row of 16 pixels at a time. The chroma terms are `VMLAL` of 16-bit values for the 8 chroma samples, and a zip doubles them. The luma product is `VMULL` of 16-bit values. `VQSHRUN` and `VQMOVN` do the shift by 7 and the limit to 0 to 255. One `VST4` writes 16 RGB32 pixels. The thresholds have 9 bits: a value above 255 is true for all pixels.
+  - Test `ps2iputest` (AArch64 under qemu): 0 of 200000 random blocks differ from the plain version, thresholds 0 to 299. Without the special case for a threshold above 255: FAIL (26899 blocks).
+  - Board, `vu/ps2run-usab` (profile `usav`) against `us9b`: video 28.72 ms and 28.77 ms against 30.29 ms and 30.28 ms. Fight 27.29 ms to 27.32 ms against 27.31 ms to 27.32 ms. Pictures 6 of 6 and 8 of 8 equal, EE cycles equal.
+  - Profile `m15/pfmv6.samp` (`usal`): `convert_block_neon` 2.2 % in place of 7.5 %.
+- **K305 toSPR and fromSPR as one copy: the intro video needs 27.95 ms in place of 28.68 ms** (2026-12-05, board VU44, `m15/usb.sh`).
+  - The MPEG library copies each macroblock between main memory and the scratchpad with DMA channels 8 and 9. `deliver` copied the data of channel 9 quadword by quadword into a buffer (each with `source()` and its VU window check) and then quadword by quadword into the scratchpad. `spr_to_ram` called `target()` and `watch_span` for each quadword.
+  - Change in `dmac.cpp`: a range in main memory below 32 MB (thus not the VU window and not a mirror) and a range in the scratchpad without a wrap is one `memcpy`. `spr_to_ram` does this only without MFIFO and without a watch. Else the old loop.
+  - Host: 6 of 6 video pictures equal, EE cycles 16714792837.
+  - Board, `vu/ps2run-usbb` (profile `usbv`) against `usab`: video 27.96 ms and 27.95 ms against 28.71 ms and 28.65 ms. Fight 27.23 ms to 27.29 ms against 27.30 ms to 27.37 ms. Pictures 6 of 6 and 8 of 8 equal, EE cycles equal.
+
+- **K306 IPU input without a vector insert: the intro video needs 27.30 ms in place of 27.99 ms** (2026-12-05, board VU44, `m15/usc.sh`).
+  - Profile `m15/pfmv6.samp` (`usal`): 6.3 % of the emulation thread is in the C library (`memcpy`, `memmove`). The callers (link register): the GS queue (`queue.cpp`, `put`) 1122 samples, `Input::append` 822, `ipu_push_many` 469, `emit_raw16` 197, the zero fill of `g_out.resize` 172.
+  - `Input::append` added each quadword from the DMA with `vector::insert` before the kPad zero bytes. That is a `memmove` of the zero bytes and a `memcpy` of the data, two library calls for 16 bytes.
+  - Change in `ipu.cpp`: the storage of `Input` is larger than the input (start 4096 bytes, doubled when necessary). `append` copies the bytes and writes the kPad zero bytes again. `drop_front` moves the input and the zero bytes with one `memmove`.
+  - Host: 6 of 6 video pictures equal, EE cycles 16714792837.
+  - Board, `vu/ps2run-uscb` (profile `uscv`) against `usbb`: video 27.26 ms and 27.35 ms against 27.97 ms and 28.01 ms. Fight 27.25 ms to 27.39 ms against 27.25 ms to 27.58 ms. Pictures 6 of 6 and 8 of 8 equal, EE cycles equal. The fight starts from `sbp/s8900.state`, thus the state load of the new storage works.
+
+- **K307 The preemption check of a back edge leaves the hot function (`eerecomp --preempt-exit`): video 27.27 ms to 26.80 ms, fight 27.27 ms to 27.21 ms** (2026-12-05, board VU44, `m15/usd.sh`, fork `65b5559`).
+  - Line profile `m15/pfmv6.samp`: the EE units of the MPEG library have 30 % of the emulation thread, the memory helpers and `set32` 17.6 %. The A64 code of the hot loop `L_002AFE60` (`unit_006B`) loaded `c.r[6]`, `c.r[8]`, `c.r[9]` and the budget in each pass, although the loop does not change them.
+  - Compile test of the unit (no board): without the call `preempt(c)` on the back edge the loop has 5 loads in place of 8 (only the loads of the guest memory). Without the guest stores also there is almost no change. Thus the cause is the call: it gets the Cpu, and the compiler must expect a change of each register. The stores of the guest memory through integer addresses are not the cause.
+  - Change (fork, option `--preempt-exit`, needs `--hot-split`): the check `if (c.budget < 0 && preempt(c)) { ... } goto L;` of a back edge in a hot function becomes a tail call to `<unit>_pre` when the budget is below 0. That function calls `preempt` and goes back to the hot function at the entry of the label. The address for `kUnwind` goes to a static variable, not to `c.pc`. A guest handler that `preempt` runs (`run_guest`) saves and restores the registers and the pc.
+  - GoW2: all 4611 back edges of the 118 hot functions have a label with an entry. The hot functions have 62 calls of `preempt` in place of 4688 (objdump, the rest are back edges to other units).
+  - The units of the generator (`gow2-us/gen3`) are equal to the units of the prototype script (`gen2`), thus the profile `usdv` and the measurement apply to the generator.
+  - Board, `vu/ps2run-usdb` (profile `usdv`) against `uscb`: video 26.71 ms and 26.88 ms against 27.28 ms and 27.25 ms. Fight (4 runs each, in turn) 27.20 ms to 27.22 ms against 27.26 ms to 27.28 ms. Pictures 6 of 6 and 8 of 8 equal, EE cycles equal.
+  - Test `tests/codegen_preempt_exit.py` (new, PASS): a loop, the exit with and without `--local-budget`, the slow function does not change.
+
+- **K308 Line profile with `--preempt-exit`, and the budget in a local variable (`--local-budget`) again: video 26.75 ms to 26.43 ms, fight 27.18 ms to 27.10 ms** (2026-12-06, board VU44, `m15/pfm7.sh`, `m15/pgoe.sh`, `m15/ue.sh`).
+  - Line profile of `vu/ps2run-usdl` (the units and the profile of `usdb`, `-gline-tables-only`), emulation thread. The `.text` of `usdl` is equal to the build dir `gow2-us/b-usd` (`llvm-objcopy-18`, md5), not to `vu/ps2run-usdb`: the fork of that build has the generator change, thus `recomp/codegen.cpp` in ps2run adds 1.8 MB. With the samples `usdl` needed 28.76 ms (video) and 27.92 ms (fight). Fight (`m15/pfm7f.samp`, 58409 samples):
+
+    | Area | Share |
+    |---|---:|
+    | EE units | 63.4 % |
+    | IOP | 13.7 % |
+    | VIF1 | 9.7 % |
+    | GS queue | 3.7 % |
+    | SPU2 | 3.3 % |
+    | C library | 2.2 % |
+    | DMAC | 1.7 % |
+
+  - Lines of the EE units in the fight (the line of the unit, share of the emulation thread): VU0 macro operations 15.1 %, guest loads 12.8 %, FPU operations 7.6 %, `c.budget -= n` 5.7 %, integer operations 5.8 %, guest stores 3.7 %. The hottest guest label has 1.1 %.
+  - Video (`m15/pfm7v.samp`, 58368 samples): EE units 53.2 %, IPU 23.1 %, DMAC 7.0 %, C library 5.5 %. Clang puts one copy of the hot function `unit_006B` into itself at the call of the entry 116 (`0x002AFF7C`). Thus 9.2 % of the samples have that call line as the outer line.
+  - Cause: the units `gen0`, `gen1` and `gen3` (K295, K307) do not have `--local-budget`, but the units of `p58d` and `p61t` had it. Thus `gen4` puts back an option that was lost with the US units. This can be a part of the 0.16 ms of K295. Each block of `gen3` loads `c.budget`, subtracts its cost and stores it. K259 gave 0.16 ms with the loops that then had the call of `preempt`. A build with `--local-budget` and without `--preempt-exit` was not made, thus the effect of the two options together is not known.
+  - Units `gow2-us/gen4`: the options of `gen3` and `--local-budget` (`eerecomp` of fork `65b5559`, log `gen4.log`). The other files (`iop_blocks.cpp`, the VU1 programs) are copies from `gen3`. A new run of the `gen3` command gives the same units as `gen3`.
+  - New IR profile `gow2-us/prof/uev.profdata` (fight and video, `m15/pgoe.sh`). Program `vu/ps2run-ueb` (build dir `gow2-us/b-ue`, fork `65b5559` with the generator in ps2run as in `b-usd`), no profile warnings.
+  - Board, `ueb` against `usdb` (in turn): video 26.44 ms and 26.42 ms against 26.79 ms and 26.70 ms. Fight (4 runs each) 27.07 ms to 27.14 ms against 27.15 ms to 27.20 ms. Emulation thread in the fight 26.96 ms to 27.00 ms against 27.06 ms to 27.11 ms.
+  - Checks: 6 of 6 video pictures equal to `gow2-us/vref`, 8 of 8 fight pictures equal to `sbp/f_us44a`. EE cycles 16714792837 (video, 4 runs) and 55545314400 (fight, 9 runs).
+  - Result: only the video gain (0.32 ms) is clear. The fight gain (0.08 ms) is in the range of two builds of the same units with another profile (K295: 27.19 ms to 27.25 ms). The fight is not faster than `p61t` (27.02 ms to 27.04 ms, K293).
+  - The gain is less than the 5.7 % of the budget lines. Rule: a sample on a line is not the cost of that line. The A53 gives the wait of a load to the instruction after it.
+
+- **K309 Longer groups of VU0 macro operations with one FPCR switch (`eerecomp --long-groups`): the samples at the FPCR writes go from 2.1 % to 1.2 %. Adopted, no regression. The frame gain is in the build spread** (2026-12-06, board VU44, `m15/pfm8.sh`, `m15/pgof.sh`, `m15/uf.sh`, fork `5efa4ea`).
+  - Gate 1, cycles against L2 refills (`m15/pfm8.sh`, `vu/ps2run-uel`, the line build of `ueb` with the same `.text`, fight). The refills (event 0x17, one sample for each 500) have about the same distribution as the cycles:
+
+    | Class (emulation thread) | Cycles | L2 refills |
+    |---|---:|---:|
+    | Units: VU0 macro operations | 18.0 % | 13.3 % |
+    | IOP | 13.1 % | 14.1 % |
+    | Units: guest loads | 11.7 % | 16.3 % |
+    | VIF1 | 9.8 % | 7.6 % |
+    | Units: FPU operations | 9.0 % | 8.9 % |
+    | Units: integer operations | 6.0 % | 7.9 % |
+    | Units: budget | 4.8 % | 6.5 % |
+
+    Thus the misses (also the code misses, K274) are in all parts of the units. The guest loads have the largest excess of refills against cycles, but the IOP, the integer lines, the budget, the stores, the branches and the C library also have more refills than cycles. Rule: this run does not separate the work of the processor from the wait for the memory. Do not base more decisions on it.
+  - Gate 2, cost of a mode switch (`vb/msrbench`, core 3): a vector add 3.34 ns, the same add with MRS, MSR and MSR 13.36 ns. One MSR pair costs about 10 ns. In the fight profile of `usdl`, 2.0 % of the samples are on an MSR or MRS of the FPCR or on the instruction after it.
+  - Cause: `group_macro_ops` ends a group at each line that is not a macro operation, a 128-bit access or a simple GPR line. In the hot functions of `gen4`, 1757 of 4475 mode scopes have another scope before them in the same straight part. The lines between them: FPU moves and constants, EE FPU operations, MMI operations, 32-bit and 64-bit accesses. `vu::rsqrt` uses the float unit of the host and must stay out.
+  - Change (fork, option `--long-groups`, needs `--hot-split`): a new kind of line (Mid) stays in the group. Mid lines: copies and constants of the FPU registers, `fp::ee` add, sub, mul, div, madd and msub (integer arithmetic only), `fp::max`, `fp::min`, `fp::cvt_w_s`, MMI operations with only GPR operands, guest accesses of 8 to 64 bits. An access changes to `PS2_HOT_RZ` or `PS2_HOT_ST_RZ` (old FPCR before the exit). A Mid line ends a deferred segment, thus a redo does not run it again.
+  - Units `gow2-us/gen5`: the options of `gen4` and `--long-groups`. Mode scopes in the hot functions 4475 to 3323. The accesses without an own guard go from 65362 to 64264, because an `_RZ` access ends a guard group.
+  - Test `tests/codegen_long_groups.py` (new, PASS): two macro operations with an FPU move and a load between them give one group with the `_rz` forms and `PS2_HOT_RZ`. The slow function does not change.
+  - Board, `vu/ps2run-ufb` (profile `ufv`, build dir `gow2-us/b-uf`) against `ueb` (in turn): video 26.22 ms and 26.19 ms against 26.39 ms and 26.38 ms. Fight (4 runs each) 27.00 ms to 27.02 ms against 27.07 ms to 27.10 ms, emulation thread 26.89 ms to 26.90 ms against 26.97 ms to 26.99 ms. `ufb` is faster in each pair.
+  - Checks: 6 of 6 video pictures equal to `gow2-us/vref`, 8 of 8 fight pictures equal to `sbp/f_us44a`. EE cycles 16714792837 (video, 5 runs) and 55545314400 (fight, 9 runs).
+  - Spread: the fight gain (0.07 ms) has the size of the spread of two profiles (K295). In the series of K310, `ufb` gave 26.19 ms and 26.37 ms in the video, thus also the video gain is not certain.
+  - Mechanism (`m15/pfm9.sh`, `firmware/recomp/tools/pcsamp/perfsamp-fpcr.py`): samples on an MSR or MRS of the FPCR and on the two instructions after an MSR, fight, emulation thread: `uel` (units `gen4`) 2.07 %, `ufb` (units `gen5`) 1.21 %. This is about 0.23 ms. The 1098 accesses that lost their guard group can take a part of it.
+  - Checks without a run of the game: the Mid lines use no float operation of the host (`mmi.hpp` has no float type, `fp::max` and `fp::min` compare integers). `PS2_HOT_RZ` and `PS2_HOT_ST_RZ` have the tests of `PS2_HOT_MISS` and `PS2_HOT_MISS_ST` for each access size. The exit of a Mid access (a guard that fails in a group) did not run in a test: NOT RUN.
+  - Tests of the fork `5efa4ea` (2026-12-06): `PLATFORM=zcu106 FLOW=recomp make check` 23 PASS, 0 FAIL. ps2autotests on aarch64 (`make autotests`) with `PS2_EERECOMP_FLAGS` of `gen5` (`--hot-split --guard-groups --group-base --local-budget --defer-high --hot-inline all --preempt-exit --long-groups`): 54 PASS, 1 DIFF (`vu/lower/efu`, the known DIFF). The units of the autotests have the local budget and the preemption exits, but no group of macro operations (0 times `fpcr_on`): their EE code has no VU0 float macro operation (0 calls of `vu::add`, `vu::sub`, `vu::mul` and `vu::madd`). Thus the autotests do not test `--long-groups`. The board runs of GoW2 are its only test with a game.
+
+- **K310 IOP dispatch with the last next block in the slot of the hash table: the fight is 0.12 ms slower. Stopped** (2026-12-06, board VU44, `m15/pgog.sh`, `m15/ug.sh`, not committed).
+  - Cause of the test: in the fight profile of `usdl` (K308) the IOP dispatch has about 5.4 % of the emulation thread: `find_block` 1.7 % (most of it on the compare of `pc` in the slot), the loop of `run` 1.6 %, the code compare `code64` 1.5 %, the map lookups 0.5 %.
+  - Change: a slot of 32 bytes (`pc`, `len`, `fn`, `next_pc`, `next`) in place of the `aot::Block` of 16 bytes. `run` reads the next block from the slot of the block before, and does the hash lookup only if `next_pc` is not the new pc. The table does not change after `register_blocks`, thus each pair is correct.
+  - Test `scripts/test_iop_aot.py` (x86-64, `build/ci`): 6 programs, 3000 trials each, 0 failed.
+  - Board, `ugb` (units `gen5`, new profile `ugv`) against `ufb` (in turn): fight 27.11 ms to 27.12 ms against 26.99 ms (4 runs each), video 26.29 ms and 26.46 ms against 26.19 ms and 26.37 ms. Pictures and EE cycles equal.
+  - Possible causes: the table has 256 KiB in place of 128 KiB, and each new pair writes a line of the table. Not examined further.
+
+- **K311 Cost of a guest call in the hot unit functions: about 5 % of the emulation thread in the fight** (2026-12-06, `m15/pfm8c.samp` of `vu/ps2run-uel`, `firmware/recomp/tools/pcsamp/perfsamp-calls.py`, no new run).
+  - A hot unit function saves 10 register pairs (x19 to x30, d8 to d12), loads some guest registers for all entries, and goes to the entry through a jump table and BR. The epilogue loads the pairs again.
+  - Samples of the emulation thread (58803): the unit functions 63.0 %, the part from the start of a unit function to its first BR 3.9 %, the epilogues (loads from sp to RET) 1.1 %. Together about 1.35 ms of each frame. This is a lower limit: a wrong prediction of the BR shows at the target.
+  - The line profile gave 6.4 % for the lines without a number, `switch (entry)` and `}`. That value is an attribution of the lines, not a measurement of the code.
+- **K312 Exits from the hot functions to the slow functions: many in the video, few in the fight. RAM mirror guards in the hot functions gave no gain, also in only two units** (2026-12-06, board VU44, fork `5efa4ea`, units `gen5`).
+  - Counter copy of `gen5` (`firmware/recomp/tools/pcsamp/unit-counters.py`, build with the profile `ufv`, `m15/cnt12.sh` and `m15/cnt13.sh`). The copy is slower and gives no time values. Rates in the stable part of the runs:
+
+    | Count each second | Fight | Video |
+    |---|---:|---:|
+    | Entries of the hot functions | 0.92 M | 2.75 M |
+    | Exits to the slow functions | 3.5 k | 1.28 M |
+    | Guest calls in the hot functions | 0.62 M | 1.11 M |
+    | Guest calls in the slow functions | 0.3 k | 0.25 M |
+    | Preemption exits (`_pre`) | 8.8 k | 7.5 k |
+
+  - Exit histograms of the video. The tool writes them each 30 s, thus the files show the first 60 s of the run (boot and the start of the video), not the window of the frames 1500 to 3300.
+    - Run 1: 44.9 M exits in 60 s. 36.5 % come from one store in the byte loop of a `memcpy` (`unit_0071`, key 431), the rest mostly from `unit_006C` (MPEG library).
+    - Run 2: 41.0 M exits in 60 s, 36.2 M from single guards (the counter line at 85 s shows 69.2 M exits). Addresses of the single guards that leave: stores to 0x211xxxxx 41.7 %, loads from 0x100xxxxx 38.3 %, stores to 0x100xxxxx 16.7 %, loads from 0x203xxxxx 3.3 %.
+    - Thus about 45 % of these exits are the uncached RAM mirror. About 55 % are hardware registers at 0x100xxxxx (IPU, timers, DMAC and INTC are in this range, not split).
+  - Test (fork, not committed): `ps2::hot_far` in the second test of `PS2_HOT_MISS`, `PS2_HOT_MISS_ST`, `PS2_HOT_RZ` and `PS2_HOT_ST_RZ`. An address at 0x20000000 to 0x3FFFFFFF changes to the address in the first 32 MiB, and `hw::g_slow_seq` moves as in `store_fast`. New test `tests/hot_mirror.py` (64376 runs, 0 FAIL), `tests/hot_group_base.py` PASS.
+  - The first build was a variant for all mirrors (0x20000000 to 0x3FFFFFFF and 0x80000000 to 0xBFFFFFFF) with the profile `ufv` of the old code. `ninja.log` had 120 hash mismatches: the IR profile sees the new branches of the inline function. 120 functions lost their counts, and the video took 29.96 ms and the fight 29.71 ms. Thus a change of an inline runtime function in the units needs a new IR profile (K300 rule: count the hash mismatches).
+  - Board with the new profile `umv` (0 hash mismatches, `m15/pgom.sh`, `m15/um.sh`): video 26.56 ms and 26.63 ms against 26.21 ms and 26.25 ms (`ufb`). Fight 27.33 ms and 27.31 ms against 27.08 ms and 27.01 ms. EE cycles of the video equal (16714792837). `.text` 39.83 MB to 44.05 MB: each guard has more code. The A/B stopped after 2 fight runs each, no pictures.
+  - Result: the variant for all units is slower in the video and in the fight. The fewer exits in the video gave less than the cost of the larger code. The two effects are not separated.
+  - Share of the slow functions in the video (`m15/pfm7v.samp` of `vu/ps2run-usdl`, 45 s to 75 s of the run, emulation thread): 10.91 % (outermost function). `unit_006C_slow` 5.90 % and `unit_0071_slow` 1.33 % in their own lines, the inline memory functions (`fast_ok`, `ld32`, `st32` and others) the rest. This is the work in the slow functions, not the cost of the exits. The line attribution gives 3.4 % to the lines before the first label and after the last label (prologue, `switch (entry)`, epilogue). As in K311, that is an attribution, not a measurement.
+  - Second test: the mirror test only in the units `006C` and `0071` (a unit file defines `PS2_HOT_MIRROR`, units `gen5m`, new profile, 0 hash mismatches, `.text` +53 KB). Board (`m15/um.sh`, 2 runs each): video 26.21 ms and 26.19 ms against 26.25 ms and 26.20 ms (`ufb`), fight 26.99 ms and 26.99 ms against 27.06 ms and 27.02 ms. EE cycles of the video equal. The A/B stopped after 2 fight runs each, no pictures.
+  - Check of the change (`m15/pfm12.sh`, video samples, emulation thread, outermost function):
+
+    | Function | `ufb` | `umb` (mirror test in two units) |
+    |---|---:|---:|
+    | `unit_0071_slow` | 1.42 % | 0 % |
+    | `unit_0071` | 0.01 % | 1.00 % |
+    | `unit_006C_slow` | 7.66 % | 7.61 % |
+    | `unit_006C` | 19.58 % | 20.66 % |
+
+  - Thus the `memcpy` of `unit_0071` now stays in the hot function and needs about 0.4 % less. The exits of `unit_006C` are mostly the hardware registers, and its slow share does not change. Its hot share went up by 1.1 % (cause not known). The frame time does not change.
+  - Result: stopped. The diff is not published.
+- **K313 Leaf functions: a small leaf function gets its own host function for the direct calls (`eerecomp --leaf-functions 40`). Video 26.21 ms to 26.01 ms, fight 27.01 ms to 26.90 ms** (2026-12-06, board VU44, fork `0c19511`, units `gen6`).
+  - Entry counts of the fight (counter copy of `gen5`, `firmware/recomp/tools/pcsamp/unit-counters.py`, `m15/cnt14.sh` and `m15/cnt15.sh`, all frames of the run): 56.9 M entries of the hot functions in 4567 places. The 30 most frequent places have 41.9 %, the 300 most frequent 89.4 %. Direct calls 38.4 M, indirect calls (`call()`) 12.2 M.
+  - 38.2 % of the entries go to a small leaf: a region from the label of the entry to the first return through r31 with no call, no tail call, no back edge and no goto out of the region. 23.3 % of the entries reach such a leaf through a direct call. The two most frequent leaves (`unit_0062`, entries 115 and 116, 9.6 % of the entries) are reached only through indirect calls.
+  - Cost of an entry (K311): about 1.35 ms for about 25 k entries in each frame, thus about 54 ns for each entry. A small leaf has about 2 to 30 EE instructions.
+  - Change (fork `0c19511`): after all units are written, `leaf_functions` in `recomp/codegen.cpp` finds the targets of the direct calls. A region with at most N lines, balanced braces, the guard of each group base in the region and a return through r31 becomes a copy in `unit_X_lN`. The function has the prototype of the unit function, and a guard that fails goes to `unit_X_slow` with its key. The direct calls in the hot and slow functions go to it. The unit function keeps the region for its switch, the hand-backs and the indirect calls. Needs `--hot-split` and `--local-budget`.
+  - Prototype first (text transform of `gen5`, 123 leaves with at least 1000 direct calls in the fight, units `gen6l`, profile `ulv`, `m15/pgol.sh`, `m15/ul.sh`): video 26.27 ms to 25.94 ms, fight 27.01 ms to 26.89 ms (2 and 4 runs each).
+  - Generator (`gen6`: the options of `gen5` and `--leaf-functions 40`, 578 leaves, 6610 direct calls, `gen6.log`). Profile `u6v`, 0 hash mismatches, `.text` 39.83 MB to 39.97 MB. Board (`m15/pgo6.sh`, `m15/u6.sh`, `vu/ps2run-u6b` against `vu/ps2run-ufb`, in turn):
+
+    | Run | `ufb` | `u6b` |
+    |---|---|---|
+    | Video (2 runs) | 26.21 ms, 26.21 ms | 26.00 ms, 26.02 ms |
+    | Fight (4 runs) | 26.99 ms, 27.02 ms, 27.02 ms, 26.99 ms | 26.88 ms, 26.89 ms, 26.89 ms, 26.95 ms |
+
+  - Mechanism (`m15/pfm13*` and `m15/pfm14*`, fight samples, emulation thread, `perfsamp-calls.py`): the entry part of the unit functions 4.10 % to 3.49 %, the epilogues 1.06 % to 0.96 %. The prototype gave 4.08 % to 3.62 % and 1.04 % to 0.84 %.
+  - Checks: 6 of 6 video pictures equal to `gow2-us/vref`, 8 of 8 fight pictures equal to `sbp/f_us44a`. EE cycles 16714792837 (video) and 55545314400 (fight) in all runs. `tests/codegen_leaf_functions.py` (new) PASS. `PLATFORM=zcu106 FLOW=recomp make check` 24 PASS, 0 FAIL. ps2autotests with the options of `gen6`: 54 PASS, 1 DIFF (`vu/lower/efu`, the known DIFF). The units of the autotests have 1169 leaf functions. A first autotest run had 1 FAIL: the build of `vu/lower/efu` did not find `libps2runtime.a`. The second run had no FAIL.
+  - Open: the indirect calls to a leaf (9.6 % of the entries in the fight) still go through the unit function. The table of the dispatcher (`entries_X`) has no leaf functions.
+- **K314 Leaf functions for the dispatcher (option C-C): the leaves are used, but the frame time does not change. Stopped** (2026-12-06, board VU44, `-`, units `gen7`).
+  - Change: `UnitInfo` gets a table `leaves` (the leaf function of each entry id or nullptr). `dispatch` calls the leaf function when there is one. The function starts of the analysis and the entries from data words (`Program::weak`) also get leaf functions: 1273 leaves (578 in `gen6`). The two most frequent leaves of the fight (`unit_0062`, entries 115 and 116) are now in the set. The leaves have 31.5 % of the entries of the fight (17.4 % in `gen6`).
+  - Board (`m15/pgo7.sh`, `m15/u7.sh`, `vu/ps2run-u7b` against `vu/ps2run-u6b`, in turn): video 26.03 ms and 26.10 ms against 26.01 ms and 26.01 ms, fight 26.91 ms, 26.88 ms, 26.89 ms, 26.92 ms against 26.89 ms, 26.89 ms, 26.90 ms, 26.89 ms. Pictures 6 of 6 and 8 of 8 equal, EE cycles equal. `.text` +80 KB.
+  - Samples of the fight (`m15/pfm15u7b.samp` against `m15/pfm14u6b.samp`, emulation thread, outermost function): `unit_0062` 0.71 % to 0.39 % (0.08 % in the unit function, 0.31 % in the two leaves). `ps2::call` 1.45 % to 1.79 %. The second table lookup in the dispatcher costs as much as the leaves save.
+  - Tests: `tests/codegen_leaf_functions.py` with the table PASS, `make check` 24 PASS, ps2autotests 54 PASS and 1 known DIFF. Two autotest runs (K313 and K314) had 1 FAIL each in different tests: the build did not find `libps2runtime.a` of the test (a race in the parallel builds of `scripts/autotests.py`). The next run had no FAIL.
+  - Samples of the PC writes (event 0x0C, `m15/pfm11.sh`): 1.4 % of them are at a guest call site in the units. Event 0x0E (returns) gave no samples on this kernel (`m15/pfm10.sh`).
+- **K315 Calling convention `preserve_none` for the unit functions (option C-A, `eerecomp --unit-cc`, clang 20). Video 26.03 ms to 25.34 ms, fight 26.90 ms to 26.80 ms** (2026-12-06, board VU44, fork `939312c`, units `gen8`).
+  - Compiler: clang 18 does not know the attribute on AArch64. clang 20.1.2 comes from the Ubuntu packages (`apt-get download` of `clang-20`, `libclang-cpp20`, `libllvm20`, `llvm-20`, `libclang-common-20-dev`, `libclang-rt-20-dev`, `libclang1-20`), unpacked with `dpkg-deb -x` into `firmware/build/zcu106/recomp/clang20/root`. No installation, no sudo. Wrappers in `clang20/bin` (`clang-20`, `clang++-20`, `llvm-profdata-20`, `llvm-size-20`, `llvm-objdump-20`) set `LD_LIBRARY_PATH`.
+  - The resource dir with the aarch64 profile runtime of clang 20: `RECOMP_CLANG=.../clang20/bin/clang-20 RECOMP_RT_VERSION=20.1.2-0ubuntu1~24.04.3 firmware/recomp/scripts/pgo-rt.sh firmware/build/zcu106/recomp/clang20/rd`. `gow2-board-build.sh` takes `RECOMP_CC`, `RECOMP_CXX`, `RECOMP_PGO_RD` and more cmake options after the profile. Make the profile with `llvm-profdata-20`.
+  - Gate 0: a small file with `[[clang::preserve_none]]` for `aarch64-linux-gnu` saves only x29 and x30 at the entry. The arguments come in x20, x21 and x22.
+  - Change (fork `939312c`): the macro `PS2_UNIT_CC` (`ps2/attr.hpp`) is the attribute when the cmake option `PS2_PRESERVE_NONE` is ON. `eerecomp --unit-cc` puts it on the unit functions, `_slow`, `_pre` and the leaf functions. `UnitFn`, `dispatch` and `call` have it in the runtime. The code that is translated while the game runs gets `call` through the host table, and bit 63 of the layout word holds the setting. Thus a library with a different setting is refused (from the code, not tested). Units without the option do not compile with a runtime with the option (`UnitFn`, `musttail`). The default is OFF, thus a build with clang 18 is unchanged.
+  - Prototype first: a text transform of `gen6` (`gen8`). The output of `eerecomp --unit-cc` with the options of `gen6` is equal to `gen8` in all files (`diff -r`). `gen8.log` is the log of that `eerecomp` run (output folder `gen9`, then deleted).
+  - Prologue of `unit_0062`: clang 18 and clang 20 save x19 to x23, x29 and x30 (4 store instructions). With `preserve_none`: x29 and x30 only (1 store instruction). `.text` 39.97 MB (clang 18), 40.15 MB (clang 20), 42.83 MB (clang 20 with `preserve_none`): the callers now keep their values across the calls.
+  - Board (`m15/pgoc0.sh`, `m15/pgoc1.sh`, `m15/c2.sh`, three programs in turn, each with its own IR profile, 0 hash mismatches):
+
+    | Run | `u6b` (clang 18, units `gen6`) | `c0b` (clang 20, units `gen6`) | `c1b` (clang 20, `preserve_none`, units `gen8`) |
+    |---|---|---|---|
+    | Video (2 runs) | 25.96 ms, 26.01 ms | 26.37 ms, 26.36 ms | 25.24 ms, 25.44 ms |
+    | Fight (4 runs) | 26.86 ms, 26.88 ms, 26.96 ms, 26.89 ms | 26.91 ms, 26.90 ms, 26.91 ms, 26.90 ms | 26.80 ms, 26.80 ms, 26.81 ms, 26.79 ms |
+
+  - Video again (`m15/c3.sh`, 4 more runs each, in turn): `u6b` 26.06 ms, 26.06 ms, 26.03 ms, 26.07 ms, `c1b` 25.36 ms, 25.36 ms, 25.32 ms, 25.34 ms. The mean of the 6 runs: `u6b` 26.03 ms, `c1b` 25.34 ms.
+  - The compiler change alone makes the video 0.4 ms slower. The calling convention gives about 1.0 ms against `c0b` in the video and 0.1 ms in the fight.
+  - Video samples (`m15/pfm17u6b.samp`, `m15/pfm17c1b.samp`, emulation thread, outermost function, share of the samples): `unit_006C` 19.86 % to 18.91 %, `unit_0024` 4.11 % to 3.79 %. The runtime functions get a larger share, more than the 2.7 % shorter frame gives: `ipu::read32` 2.32 % to 2.56 %, `dmac::ipu_pull` 2.35 % to 2.58 %, `dmac::write` 1.04 % to 1.26 %, `slow_ld32` 1.46 % to 1.63 %. Thus a part of the loss of clang 20 is in the runtime (IPU, DMAC, slow memory access). There are no samples of `c0b` in the video.
+  - Mechanism (`m15/pfm16*.samp`, fight, emulation thread, `perfsamp-calls.py`): entry part 3.67 % (`u6b`), 3.62 % (`c0b`), 3.17 % (`c1b`). Epilogues 0.95 %, 0.94 %, 0.35 %. The load after the epilogue 0.08 %, 0.10 %, 0.20 %. `ps2::call` 1.38 %, 1.38 %, 1.37 %: the indirect path did not become slower. The entry part ends at the first BR of the jump table, the same shape in the three programs. Only `m15/pfm16c1b.samp` is kept.
+  - Checks: 8 of 8 fight pictures equal to `sbp/f_us44a` and 6 of 6 video pictures equal to `gow2-us/vref` for `c0b` and `c1b`. EE cycles 55545314400 (fight) and 16714792837 (video) in all runs.
+  - Tests: `tests/codegen_unit_cc.py` (new) PASS: the macro on each function head, no other change of the text, a compile with clang 18 and a compile with clang 20 and `PS2_PRESERVE_NONE` (for the x86-64 target of the PC, because the test has no aarch64 sysroot). Units without the option and a runtime with it must not compile. Without a clang 19 or later the second part is NOT RUN. `make check` 25 PASS, 0 FAIL. ps2autotests with the options of `gen6` and `--unit-cc` (clang 18, thus the macro is empty): 54 PASS, 1 known DIFF. The first autotest run after `make build` again had 1 FAIL with a missing `libps2runtime.a` (third time, K313, K314), the second run had no FAIL.
+  - ps2autotests with the convention (aarch64, qemu): `RECOMP_CLANG` = a wrapper of `clang++-20 -DPS2_PRESERVE_NONE`, the options of `gen6` and `--unit-cc`, `CXXFLAGS=-DPS2_KEY_PN`: 54 PASS, 1 known DIFF. The units have the prologue of `preserve_none` (only x29 and x30), `.comment` clang 20.1.2.
+  - Rule: the key of the shared runtime of the autotests (`build/runtime-native-<key>`, fork `scripts/runtime.sh`) has the file stamp of `cxx-aarch64.sh`, not `RECOMP_CLANG`. A first run with `RECOMP_CLANG` of clang 20 used the folder of clang 18 again: ninja compiled only the changed files, and all 55 runners stopped with a segmentation fault. Give a different `CXXFLAGS` (a marker define) for another compiler, and delete the folder after the run. With an own folder the same test passed.
+  - Open: the program needs clang 20. The make flow of fpga-ps2, the autotests and the code that is translated while the game runs use clang 18. The fight and the video runs translate no code while the game runs.
+- **K316 Fight profile of `vu/ps2run-c1b` (clang 20, `preserve_none`) and four candidates that the counts stop** (2026-12-06, board VU44, analysis, no change of the program).
+  - Line profile: `gow2-us/b-c20pl` (deleted, the twin of `c4b` is `b-c4l`) was the build of `c1b` with `-gline-tables-only`. With clang 20 the `.text` is not equal (the layout moves), but each function has the same size. `firmware/recomp/tools/pcsamp/perfsamp-remap.py` maps each sample to the same function and offset in the twin. Fight samples `m15/pfm16c1b.samp`, emulation thread: EE units 63.4 %, IOP 13.0 %, VIF 10.0 %, GS queue 3.7 %, SPU2 3.4 %.
+  - Innermost functions (share of the emulation thread): `vif::run_dry` 6.8 % (3.3 % on the load of the command word, `vif.cpp:597`), `set32` 4.4 %, `cut` 4.0 % and `cut2` 1.9 %, guest loads 3.1 %, `iop::code64` 1.9 %, `iop::find_block` 1.8 %, SPU2 `join` and `spin` 1.9 %.
+  - VU0 add without `cut` for operands with the same sign: with the same sign the bits that `cut` clears do not change the sum after the rounding toward zero. A counter copy (`m15/cut.sh`, temporary counter in `vu.hpp`, not committed) counted 121.8 M calls of `cut` in 65 s of the fight. In 15 % of them all 4 lanes have the same sign. `cut2` had 76.9 M calls and 47 % with the same sign. The check of the sign costs about as much as the skipped `cut`. Not done.
+  - Branch mispredictions (`m15/pfm18.sh`, event 0x10, one sample for each 200, fight): about 96000 for each frame in the emulation thread, thus about 0.6 ms. Only 2.45 % of them are in the entry part of the unit functions (`perfsamp-calls.py`), and `run_dry` has 11.7 %. Thus the entry through the jump table costs instructions and loads, not mispredictions. Option C-B gets less than K311 expected.
+  - SPU2 worker (`PS2_SPU2_THREAD=1`): 8897 samples against 58136 of the emulation thread, thus busy about 15 % of the time. The emulation thread waits for it in `join` (1.9 %). The interpolation with a pitch that is not 0x1000 (`spu2.cpp:361`) has 14 % of the worker. A vector form makes the wait shorter by about 0.05 ms only. Not done.
+  - IOP: each compiled block first compares its code with the words of the profile (`code64`, 1.9 %). A write epoch (a check only after a write into a code page) can save most of this, about 0.3 ms to 0.5 ms. But 113 places in the runtime write the IOP memory (IOP stores, SIF, CDVD, SPU2, the EE side). A missed place runs old code without an error. Not done (PLAN_PERFORMANCE section 21.4, candidate I-E).
+- **K317 IOP code check only after a write into the page of the block (`PS2_IOP_PROTECT=1`, candidate I-E): fight 26.81 ms to 26.59 ms, video 25.38 ms to 25.27 ms** (2026-12-06, board VU44, fork `6e6c4d1`, units `gen10`).
+  - Change: the MMU finds the writes, not an audit of the 113 places of K316. At each vblank start the runtime makes the 4 KiB pages with compiled blocks read-only (`aot::protect_code`, `runtime/src/iop/cpu.cpp`). A write from any place stops at the fault. The handler sets the epoch of the page odd and makes the page writable. A block in one page (1790 of 1802 blocks) checks its code only when the epoch of its page is not the one of its last good check. A fault outside these pages goes to the handler from before (`host/main.cpp`). `scripts/iop_aot.py` writes the new check. Units `gen10`: `gen8` with `iop_blocks.cpp` in the new form (a scratch transform, the same text as the new `iop_aot.py`).
+  - First form (protection at each vblank): 13250 faults in 3600 vblanks of the video. Video 25.50 ms against 25.30 ms of `c1b`, fight 26.77 ms against 26.81 ms. Each fault costs a signal and two `mprotect` calls with a TLB flush on all cores.
+  - Back-off: after the n-th write after a protection the page stays writable for 2^n - 1 vblanks (n at most 10), and its blocks check their code at each run. Then 89 faults in 2400 vblanks (video) and 54 faults in 2400 vblanks (fight).
+  - Board (`m15/pgoc3.sh`, `m15/c6.sh`, profile `c3v` with `PS2_IOP_PROTECT=1`, in turn):
+
+    | Run | `c1b` | `c3b` with `PS2_IOP_PROTECT=0` | `c3b` with `PS2_IOP_PROTECT=1` |
+    |---|---|---|---|
+    | Video (2 runs) | 25.42 ms, 25.34 ms | 25.34 ms, 25.42 ms | 25.28 ms, 25.26 ms |
+    | Fight (4 runs) | 26.80 ms, 26.81 ms, 26.81 ms, 26.81 ms | 27.21 ms, 27.20 ms, 27.20 ms, 27.19 ms | 26.59 ms, 26.58 ms, 26.58 ms, 26.60 ms |
+
+  - Without the protection the same program is 0.4 ms slower in the fight: the profile has the check as rare code. Thus use the program only with `PS2_IOP_PROTECT=1`, or make the protection the default.
+  - Checks: 8 of 8 fight pictures and 6 of 6 video pictures equal, EE cycles equal in all runs. `tests/iop_protect.cpp` (new, 12 checks: epochs, fault, kStale after a write, back-off, the handler from before) PASS on x86-64 and in `make check` (qemu-aarch64). `scripts/test_iop_aot.py`: 6 x 3000 trials, 0 failed. `make check` 27 PASS, 0 FAIL. ps2autotests 54 PASS, 1 known DIFF.
+- **K318 Defaults of the board program: clang 20 with `preserve_none`, the IOP code protection on. Program `c4b`: fight 26.58 ms, video 25.26 ms** (2026-12-06, board VU44, fork `4328792`, the pin on the GitHub branch `fpga-ps2`).
+  - The fork turns the code protection of K317 on by default. `PS2_IOP_PROTECT=0` disables it. The fork document `docs/iop-aot.md` tells how it works. `tests/iop_protect.cpp` examines the default.
+  - `gow2-board-build.sh` uses `recomp/clang20` and `-DPS2_PRESERVE_NONE=ON` by default. `RECOMP_CC`, `RECOMP_CXX`, `RECOMP_PGO_RD` and `RECOMP_PRESERVE_NONE` change this. The new script `firmware/recomp/scripts/clang20.sh` makes `recomp/clang20` again (download, unpack, wrappers, profile runtime). A test in a scratch folder gave the same `clang-20` binary.
+  - `make check` and the ps2autotests still use clang 18 (`PS2_PRESERVE_NONE` is OFF there). The translation while the game runs (`ee_live`) also uses the compiler of the host: units of a `--unit-cc` build need clang 19 or later there.
+  - Board (`m15/pgoc4.sh`, `m15/c7.sh`, `c4b` with its own profile `c4v`, `c3b` with `PS2_IOP_PROTECT=1` in turn): video 25.27 ms, 25.25 ms (`c3b`: 25.29 ms, 25.23 ms). Fight 26.58 ms in all 4 runs (`c3b`: 26.57 ms to 26.59 ms). Thus `c4b` and `c3b` are equal. 8 of 8 fight pictures and 6 of 6 video pictures equal, EE cycles equal.
+- **K319 Vector forms of the MMI operations and of `hld128`/`hst128` (candidate V-A): video 25.32 ms to 24.94 ms, fight 26.59 ms to 26.50 ms** (2026-12-06, board VU44, fork `ca83020`, units `gen10`).
+  - Find: video samples of `c4b` (`m15/pfmv5.sh`, `m15/pfmv5.samp`, emulation thread): EE units 52.7 %, IPU 27.5 %, DMAC 7.9 %. The hottest game code is a loop of motion compensation in `unit_006C` (`L_002B2EB8`: `LQ`, `PADDH`, `PMINH`, `PMAXH`, `PPACB`, `SQ`). Its machine code writes each register to the `Cpu` struct and loads it again at once (`str q14, [x4, #0x190]`, then `ldr q23, [x4, #0x190]` for `c.r[25]`). `set32` with 5.4 % is the same effect.
+  - Cause: a 16-byte `memcpy` (`hld128`, `PS2_SHUF`) stays `llvm.memcpy` until the back end. Thus the optimizer does not forward the stored value to the next load. The lane loops of `PS2_LANES` read the register field by field. A vector load alone made the code worse (the lane loops split the vector into halves).
+  - Change (fork `ca83020`, only for AArch64 with clang): `hld128` and `hst128` use an unaligned vector type with `may_alias`. Add, subtract, compare, minimum, maximum, logic, `PCPYLD`, `PCPYUD` and the shifts by an immediate are operations of vector types. `PS2_SHUF` reads and writes the vector field of the union, not a `memcpy`. A typical block: 31 instructions, before 52. `QFSRV` still goes through the stack.
+  - Test: `tests/mmi_neon.cpp` checks the 22 new forms (also with the destination equal to a source, with equal lanes for the compares) and `hld128`/`hst128` at each byte offset. PASS with clang 18 and clang 20, `-O0` and `-O2`, aarch64 (qemu) and x86-64. A wrong compare (`!=` for `PCEQH`) gives FAIL. `make check` runs it now (29 PASS, 0 FAIL). ps2autotests 54 PASS, 1 known DIFF (one more run after the known missing `libps2runtime.a` in the first run).
+  - Board (`m15/pgoc5.sh`, `m15/c8.sh`, `c5b` with its own profile `c5v`, `c4b` in turn, 0 hash mismatches):
+
+    | Run | `c4b` | `c5b` |
+    |---|---|---|
+    | Video (4 runs) | 25.33 ms, 25.26 ms, 25.28 ms, 25.39 ms | 24.94 ms, 24.96 ms, 24.91 ms, 24.93 ms |
+    | Fight (4 runs) | 26.58 ms, 26.62 ms, 26.58 ms, 26.57 ms | 26.50 ms, 26.50 ms, 26.49 ms, 26.50 ms |
+
+  - Checks: 8 of 8 fight pictures and 6 of 6 video pictures equal, EE cycles equal in all runs.
+  - The video reaches the target of 25 ms. The fight needs 1.5 ms more.
+  - Writes into the IOP memory with the code protection of K317 (examined for K318 and K319): all places write with `memcpy`, `memset` or stores in the process (disc, `io`, SIF, SPU2 DMA, kernel, `libs.cpp`, `thread.cpp`). No `read`, `fread` or `recv` writes into it, thus no write gets EFAULT without a signal. `protect_code` runs after `iop::async::join()`, thus no IOP job writes at that time.
+  - The board has no clang (only `g++`). Thus the translation while the game runs cannot work there now, also not for `--unit-cc` units.
+- **K320 Copies of whole registers and VU0 register access through the vector field (`eerecomp --vec-copies`): fight 26.45 ms to 26.40 ms, video 24.94 ms to 24.80 ms. A queue of SPU2 ticks gives nothing** (2026-12-06, board VU44, fork `-`, units `gen11`).
+  - Fight samples of `c5b` (`m15/pfm21.sh`, `m15/pfm21c5b.samp`, line twin `gow2-us/b-c5l`, emulation thread): EE units 65.8 %, IOP 11.3 %, VIF 10.4 %, GS queue 4.3 %, SPU2 4.0 %. By kind of line: VU0 16.3 %, loads 14.4 %, FPU 8.3 %, ALU 6.6 %. The entry `switch (entry)` 1.6 %. No single large item.
+  - Find: the VU0 code has the effect of K319 too. A copy of a whole register (`c.vu0.vf[6] = c.r[5]`, QMTC2 and QMFC2, 11089 copies in the units, and the 8071 copies and restores of the deferred segments) is a copy of the union, thus a 16-byte `memcpy`. The next operation loads the register again (`str q1, [x0, #800]`, then `ldr q2, [x0, #800]`). `simd::load` and `simd::to_reg` of `vu.hpp` also used a 16-byte `memcpy`, and the two-lane forms wrote 8 bytes of a 16-byte register.
+  - A helper that returns a `Reg128` was worse: clang splits the union into two 64-bit integers. The copy of the field (`c.vu0.vf[6].ub16 = c.r[5].ub16`) gives a clean result. `Reg128` must stay trivially copyable (the state streams of `state.hpp` require it), thus the change is in the generated text.
+  - Change: fork `-` (`simd::load`, `simd::to_reg` and the halves through the field `uw4`), fork `-` (`eerecomp --vec-copies`: a last pass over the units writes the copies, saves and restores through `.ub16`). The output of `eerecomp` with the options of `gen8` and `--vec-copies` is equal to the prototype `gen11` (a text transform of `gen10`) in all files that `eerecomp` writes. `gen11.log` is the log of that run. Store-to-load round trips of 128-bit registers in `unit_0011`: 187 before, 32 after (static count).
+  - Tests: `tests/codegen_vec_copies.py` (new, QMTC2, QMFC2 and a deferred segment: each copy gets `.ub16`, no other change, the two outputs compile) PASS. `tests/vu_macro_simd.cpp` 9 of 9 PASS with clang 18 and clang 20 (aarch64, qemu). `make check` runs both now: 32 PASS, 0 FAIL. ps2autotests with `--vec-copies` 54 PASS, 1 known DIFF (one more run after the known link error in the first run).
+  - Board (`m15/pgoc6.sh`, `m15/c9.sh`, `c6b` with its own profile `c6v`, `c5b` in turn, 0 hash mismatches):
+
+    | Run | `c5b` | `c6b` |
+    |---|---|---|
+    | Video (4 runs) | 24.93 ms, 24.95 ms, 24.85 ms, 25.01 ms | 24.79 ms, 24.76 ms, 24.80 ms, 24.86 ms |
+    | Fight (4 runs) | 26.45 ms, 26.45 ms, 26.45 ms, 26.44 ms | 26.40 ms, 26.40 ms, 26.40 ms, 26.40 ms |
+
+  - Checks: 8 of 8 fight pictures and 6 of 6 video pictures equal, EE cycles equal in all runs.
+  - The emulation thread of the fight waits for other threads: the SPU2 worker 3.7 % (`join` at the tick 2.3 %, at the SPU2 writes 1.0 %, at the reads 0.4 %), the VIF1 copier of the GS queue 2.0 % (`wait_copies`). The IOP runs in slices, thus several ticks come in a short host time, and each tick waited for the render of the tick before.
+  - Stopped: a queue of 4 ticks for the SPU2 worker (fork `-`, program `c7b`, profile `c7v`). A tick waits only when the queue is full, the accesses from outside wait for all ticks. Fight 26.40 ms, 26.40 ms, 26.41 ms, 26.42 ms against 26.40 ms, 26.41 ms, 26.40 ms, 26.40 ms of `c6b`. Video 24.95 ms against 24.84 ms. The wait goes to the SPU2 writes. The sound of the fight (`PS2_DUMP_AUDIO`) and the pictures were equal.
 
 ## 19. Real time, picture rate and sound (M11, M12)
 

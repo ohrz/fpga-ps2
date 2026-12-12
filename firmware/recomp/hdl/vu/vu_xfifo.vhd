@@ -14,6 +14,9 @@
 -- Write side: i_valid, o_ready, i_data. Read side: o_valid, o_data, i_ready. The memory has a
 -- registered read. o_data is the oldest entry while o_valid = 1.
 -- o_rhalf (read clock, a register): the read side sees half of the entries or more in use (for vu_p1ddr).
+-- OUT_REG (M14-T1d): a register behind the memory (the output register of the block RAMs). A deep FIFO is a chain of
+-- block RAMs, and the path through the chain is long. An entry comes one clock later, the rate stays one entry in
+-- each clock, and the FIFO has room for one more entry.
 -- rst clears the FIFO. Each side reads rst through two registers. rst must stay 1 for some clocks of each side.
 -------------------------------------------------------------------------------
 -- Copyright (c) 2026 by OHRZ
@@ -26,7 +29,8 @@ entity vu_xfifo is
   generic (
     DATA_W     : positive := 129;
     LOG2_DEPTH : positive := 9;
-    MEM_STYLE  : string := "block"
+    MEM_STYLE  : string := "block";
+    OUT_REG    : boolean := false
   );
   port (
     rst     : in  std_logic;
@@ -56,6 +60,9 @@ architecture rtl of vu_xfifo is
   attribute async_reg of wp_g1, wp_g2, rp_g1, rp_g2, rst_w, rst_r : signal is "TRUE";
   signal q : std_logic_vector(DATA_W - 1 downto 0) := (others => '0');
   signal ov : std_logic := '0';
+  signal q2 : std_logic_vector(DATA_W - 1 downto 0) := (others => '0');   -- OUT_REG
+  signal ov2 : std_logic := '0';
+  signal q_take : std_logic;                                              -- the entry in q goes out
   signal full : std_logic;
   signal rhalf : std_logic := '0';
 
@@ -93,9 +100,24 @@ begin
     end if;
   end process;
 
-  rp_n <= rp + 1 when ov = '1' and i_ready = '1' else rp;
-  o_valid <= ov;
-  o_data <= q;
+  rp_n <= rp + 1 when ov = '1' and q_take = '1' else rp;
+  g_direct : if not OUT_REG generate
+    q_take <= i_ready;
+    o_valid <= ov;
+    o_data <= q;
+  end generate g_direct;
+  g_reg : if OUT_REG generate
+    q_take <= i_ready or not ov2;
+    o_valid <= ov2;
+    o_data <= q2;
+    p_out : process (rclk)
+    begin
+      if rising_edge(rclk) then
+        if q_take = '1' then q2 <= q; ov2 <= ov; end if;
+        if rst_r(1) = '1' then ov2 <= '0'; end if;
+      end if;
+    end process p_out;
+  end generate g_reg;
   o_rhalf <= rhalf;
 
   p_rd : process (rclk)

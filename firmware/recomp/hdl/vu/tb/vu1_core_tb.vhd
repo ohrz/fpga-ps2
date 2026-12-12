@@ -42,6 +42,7 @@ entity vu1_core_tb is
     EITER   : positive := 1;           -- digit steps of the EFU root and reciprocal in each clock (K251)
     LDFAST  : boolean := false;        -- shorter wait after ILW and ILWR (K252)
     LHAZ    : boolean := false;        -- VF hazards for each lane (K253)
+    HZLOC   : boolean := false;        -- short path of LHAZ, the same decisions (M14-T2a)
     FLNEXT  : boolean := false;        -- early MAC and the lookup of the flags for the next pair (K281, needs FLFAST)
     TRACE   : string := ""             -- file for the addresses of the issued pairs (empty: no file)
   );
@@ -80,7 +81,7 @@ begin
   clk <= not clk after 2.5 ns;
 
   dut : entity work.vu1_core
-    generic map (EXACT => EXACT, LEAN => LEAN, LBYP => LBYP, LAT4 => LAT4, QFAST => QFAST, FLFAST => FLFAST, EITER => EITER, LDFAST => LDFAST, LHAZ => LHAZ, FLNEXT => FLNEXT)
+    generic map (EXACT => EXACT, LEAN => LEAN, LBYP => LBYP, LAT4 => LAT4, QFAST => QFAST, FLFAST => FLFAST, EITER => EITER, LDFAST => LDFAST, LHAZ => LHAZ, HZLOC => HZLOC, FLNEXT => FLNEXT)
     port map (clk => clk, rst => rst, i_start => start, i_start_pc => spc, o_running => running,
       o_done => done, o_ended => ended, o_xk_busy => open, o_h_prot => open, o_tpc => tpc, o_pairs => npairs, o_unsup => nuns, i_top => top, i_itop => itop,
       o_kick => kick, o_kick_addr => kaddr,

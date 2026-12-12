@@ -37,7 +37,8 @@ entity vu1_port_tb is
     VPER_PS : natural := 0;           -- 0: vclk is clk / 2 (aligned edges), else the period of vclk in ps (not related)
     DOVL    : boolean := false;
     DUAL    : boolean := false;       -- vu1_dual in place of vu1_core (needs DOVL)
-    PB_LOG2 : natural := 0            -- pass buffer of vu1_port (needs DOVL)
+    PB_LOG2 : natural := 0;           -- pass buffer of vu1_port (needs DOVL)
+    PF_REG  : boolean := false        -- output register of the PATH1 FIFO (M14-T1d)
   );
 end entity vu1_port_tb;
 
@@ -87,7 +88,7 @@ begin
   vclk <= vclk_a when VPER_PS = 0 else vclk_b;
 
   dut : entity work.vu1_port
-    generic map (DOVL => DOVL, DUAL => DUAL, VFAST => VFAST, PB_LOG2 => PB_LOG2)
+    generic map (DOVL => DOVL, DUAL => DUAL, VFAST => VFAST, PB_LOG2 => PB_LOG2, PF_REG => PF_REG)
     port map (clk => clk, rst => rst, vclk => vclk, i_valid => iv, o_ready => irdy, i_data => idat,
               o_valid => ov, i_ready => ordy, o_data => odat, o_path => opath, o_busy => busy,
               o_runs => runs, o_pairs => pairs, o_unsup => unsup);

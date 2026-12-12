@@ -51,6 +51,13 @@
 --   tile before it with the same frame tile address is between its read request and its last write (tile FIFO from
 --   tf_po to tf_rq, result FIFO). The frame address gives the position, thus also the Z address. The read then sees
 --   the write of the tile before (the write port takes it before the read).
+-- TILE_RQ (M14-T1): structure of the read request. All values give the same decisions in the same clocks.
+--   0: the address check compares all tiles in the two FIFOs with the tile at tf_rq in the clock of the request.
+--   1: as 0, but a launch without a read does not use the address check.
+--   2: as 1, and the address check uses a table. Each tile goes through the two FIFOs, thus it has the same slot in
+--      each FIFO. The address stage compares the address of a new tile with the last 16 tiles (the slots of tf) and
+--      writes the 16 results into mt. pend has a bit for each slot from the read request to the pop of the result.
+--      A request needs infl < RFD, thus a slot has at most one tile in work at this time.
 -- Copy mode (TCOPY = true and i_cmode = '1' at i_start, not with i_xmode, KNOWLEDGE K256): the rectangle is a SPRITE
 --   with a texture that has no CLUT and exactly one texel for each pixel. The pixel (x, y) uses the texel
 --   (x + i_sx, y + i_sy) of the texture (TBP0, TBW and PSM of i_tex0). i_sx is a multiple of 4 and i_sy is a
@@ -82,7 +89,8 @@ entity gs_tile is
   generic (
     PIX_SHORT : boolean := false;                              -- generic SHORT of gs_pixel
     CHAIN     : boolean := false;                              -- S9a: address check of the tiles (see above)
-    TCOPY     : boolean := false                               -- K256: copy mode (see above)
+    TCOPY     : boolean := false;                              -- K256: copy mode (see above)
+    TILE_RQ   : natural range 0 to 2 := 0                      -- M14-T1: structure of the read request (see above)
   );
   port (
     clk        : in  std_logic;
@@ -171,6 +179,8 @@ architecture rtl of gs_tile is
   signal c_wide   : std_logic := '0';
   signal qcnt     : natural range 0 to 2 := 0;
 
+  attribute ram_style : string;
+
   -- generator
   signal g_run    : std_logic := '0';
   signal gx       : unsigned(10 downto 0) := (others => '0');
@@ -223,6 +233,13 @@ architecture rtl of gs_tile is
   signal reads    : std_logic;
   signal rq_ok    : std_logic;
   signal haz      : std_logic;                                 -- CHAIN: a tile before with the same address is in work
+  signal haz_c    : std_logic;                                 -- TILE_RQ < 2: the address check without its enables
+  signal haz_t    : std_logic := '0';                          -- TILE_RQ = 2: the address check without its enables
+  type mt_t is array (0 to TFD - 1) of std_logic_vector(TFD - 1 downto 0);
+  signal mt       : mt_t := (others => (others => '0'));       -- bit s: the tile of slot s before has the same address
+  attribute ram_style of mt : signal is "distributed";
+  signal pend     : std_logic_vector(TFD - 1 downto 0) := (others => '0');  -- slots with a tile in work
+  signal rq_adv   : std_logic;                                 -- tf_rq goes to the next tile
   signal tr_v     : std_logic;
   signal tr_take  : std_logic;
   signal first_rq : std_logic;
@@ -252,7 +269,6 @@ architecture rtl of gs_tile is
   signal rf_a     : rfa_t := (others => (others => '0'));
   signal rf_f     : rfd_t := (others => (others => '0'));
   signal rf_z     : rfd_t := (others => (others => '0'));
-  attribute ram_style : string;
   attribute ram_style of rf_f : signal is "distributed";
   attribute ram_style of rf_z : signal is "distributed";
   signal rf_wr    : natural range 0 to RFD - 1 := 0;
@@ -378,10 +394,11 @@ begin
   rq_ok  <= '1' when rq_cnt /= 0 and (rq_ph = '1' or (infl < RFD and haz = '0')) else '0';
 
   -- CHAIN: address check of the tile at tf_rq (only for a tile with reads)
-  g_nohaz : if not CHAIN generate
-    haz <= '0';
+  haz <= haz_c and xm and reads when TILE_RQ < 2 else haz_t and xm and reads;
+  g_nohaz : if not CHAIN or TILE_RQ = 2 generate
+    haz_c <= '0';
   end generate g_nohaz;
-  g_haz : if CHAIN generate
+  g_haz : if CHAIN and TILE_RQ < 2 generate
     p_haz : process (all)
       variable h : std_logic;
       variable nt : natural range 0 to TFD;
@@ -394,9 +411,33 @@ begin
       for j in 0 to RFD - 1 loop
         if j < rf_cnt and rf_a((rf_rd + j) mod RFD)(33 downto 17) = e_rq(41 downto 25) then h := '1'; end if;
       end loop;
-      haz <= h and xm and reads;
+      haz_c <= h;
     end process p_haz;
   end generate g_haz;
+  g_mt : if CHAIN and TILE_RQ = 2 generate
+    haz_t <= or (mt(tf_rq) and pend);
+
+    p_mt : process (clk)
+    begin
+      if rising_edge(clk) then
+        if a_v = '1' then
+          for s in 0 to TFD - 1 loop
+            if tf(s)(41 downto 25) = fa_addr(21 downto 5) then mt(tf_wr)(s) <= '1'; else mt(tf_wr)(s) <= '0'; end if;
+          end loop;
+        end if;
+        if rf_pop = '1' then
+          pend(rf_rd) <= '0';
+        end if;
+        if rq_adv = '1' then
+          pend(tf_rq) <= '1';
+        end if;
+        if rst = '1' then
+          pend <= (others => '0');
+        end if;
+      end if;
+    end process p_mt;
+  end generate g_mt;
+
   tr_v   <= rq_ok and reads and run;
   o_tr_valid <= tr_v;
   -- copy mode: the source tile first, then the frame tile. One read: the frame tile if it is the source tile.
@@ -406,7 +447,14 @@ begin
   o_tr_addr  <= e_rq(24 downto 8) when src_rq = '1' else e_rq(41 downto 25);
   tr_take  <= tr_v and i_tr_ready;
   first_rq <= (tr_take and not rq_ph) or direct;
-  direct   <= rq_ok and not reads and run;
+  g_dir0 : if TILE_RQ = 0 generate
+    direct <= rq_ok and not reads and run;
+  end generate g_dir0;
+  -- haz is '0' for a tile without a read
+  g_dir1 : if TILE_RQ > 0 generate
+    direct <= '1' when reads = '0' and run = '1' and rq_cnt /= 0 and (rq_ph = '1' or infl < RFD) else '0';
+  end generate g_dir1;
+  rq_adv   <= direct or (tr_take and not (both_q and not rq_ph));
   launch   <= direct or lv or (i_tr_rvalid and both_s and rs_ph) or (i_tr_rvalid and not both_s and not cm);
   l_mask   <= e_rq(7 downto 0) when reads = '0' else e_rs(7 downto 0);
   l_half   <= e_rq(42) when reads = '0' else e_rs(42);
@@ -533,6 +581,48 @@ begin
 
   o_ld_valid <= '1' when state = T_LDREQ else '0';
   o_ld_addr  <= ld_addr;
+
+  -- synthesis translate_off
+  -- TILE_RQ: the decisions of the request are the decisions of TILE_RQ = 0
+  g_chk : if TILE_RQ > 0 generate
+    p_chk : process (clk)
+      variable ht, hr : std_logic;
+      variable hz, ok : std_logic;
+      variable s_d, s_t, s_r, s_w : boolean := false;
+      variable np : natural;
+    begin
+      if rising_edge(clk) and rst = '0' then
+        ht := '0'; hr := '0';
+        for i in 0 to TFD - 1 loop
+          if i < tf_cnt - rq_cnt and tf((tf_po + i) mod TFD)(41 downto 25) = e_rq(41 downto 25) then ht := '1'; end if;
+        end loop;
+        for j in 0 to RFD - 1 loop
+          if j < rf_cnt and rf_a((rf_rd + j) mod RFD)(33 downto 17) = e_rq(41 downto 25) then hr := '1'; end if;
+        end loop;
+        hz := '0';
+        if CHAIN then hz := (ht or hr) and xm and reads; end if;
+        ok := '0';
+        if rq_cnt /= 0 and (rq_ph = '1' or (infl < RFD and hz = '0')) then ok := '1'; end if;
+        assert rq_ok = ok report "gs_tile: TILE_RQ changes the read request" severity failure;
+        assert direct = (ok and not reads and run) report "gs_tile: TILE_RQ changes the launch without a read" severity failure;
+        assert tf_wr = (rf_wr + tf_cnt) mod TFD and tf_po = rf_wr
+          report "gs_tile: a tile has two different slots" severity failure;
+        if CHAIN and TILE_RQ = 2 then
+          np := 0;
+          for i in pend'range loop
+            if pend(i) = '1' then np := np + 1; end if;
+          end loop;
+          assert np = tf_cnt - rq_cnt + rf_cnt report "gs_tile: wrong number of tiles in work" severity failure;
+        end if;
+        -- coverage: a note for the first clock of each case
+        if direct = '1' and not s_d then s_d := true; report "gs_tile: covered: launch without a read"; end if;
+        if hz = '1' and rq_cnt /= 0 and ht = '1' and not s_t then s_t := true; report "gs_tile: covered: wait for a tile FIFO entry"; end if;
+        if hz = '1' and rq_cnt /= 0 and hr = '1' and not s_r then s_r := true; report "gs_tile: covered: wait for a result FIFO entry"; end if;
+        if infl = RFD and rq_cnt /= 0 and not s_w then s_w := true; report "gs_tile: covered: result FIFO reserved"; end if;
+      end if;
+    end process p_chk;
+  end generate g_chk;
+  -- synthesis translate_on
 
   p_main : process (clk)
     variable n_tf, n_rq : natural range 0 to TFD;

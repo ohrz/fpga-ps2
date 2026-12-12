@@ -81,7 +81,7 @@ entity gs_core_tb is
     TILE       : boolean := false;
     TTILE      : boolean := false;
     SPR_FIXED  : boolean := false;  -- a SPRITE with texture through gs_tri_dda (references with PS2_GS_SPR_FIXED=1)
-    PERF_CLASS : boolean := false;  -- the class counters of gs_core (the names of the report are the names without it)
+    PERF_CLASS : boolean := false;  -- the class counters of gs_core
     TT_NOTEX   : boolean := false;  -- a TRIANGLE without texture through the tile path of gs_ttile
     TT_NEAR    : boolean := false;  -- a primitive with texture and the nearest filter through the tile path of gs_ttile
     TT_LANES   : positive := 2;     -- number of texture lanes of gs_ttile (2 or 4)
@@ -93,6 +93,9 @@ entity gs_core_tb is
     OVL_RECT   : boolean := false;  -- overlap rule of a SPRITE with its rectangle (KNOWLEDGE K161)
     TCOPY      : boolean := false;  -- copy mode of gs_tile for a SPRITE (KNOWLEDGE K256)
     TT_ZPRE    : boolean := false;  -- early Z test of the tile records in gs_ttile (KNOWLEDGE K263)
+    TT_ZPART   : boolean := false;
+    -- structure of the read request of gs_tile, the same decisions for 0 to 2 (M14-T1)
+    TILE_RQ    : natural range 0 to 2 := 0;
     TEX_PREF   : boolean := false;  -- prefetch of the texture cache (KNOWLEDGE K172)
     TEX_LOOK   : natural := 0;      -- look ahead of the texture cache of the pixel path (G8)
     TT_SET_BITS : natural := 5;     -- 2 ** TT_SET_BITS sets in the cache of each texture lane (KNOWLEDGE K175)
@@ -217,6 +220,8 @@ begin
 
   dut : entity work.gs_core
     generic map (TEX_COMPACT => TEX_COMPACT, LIN_FIXED => LIN_FIXED, LIN_DIRECT => LIN_DIRECT, LIN_FASTSUB => LIN_FASTSUB, LIN_SHORT => LIN_SHORT, PIX_SHORT => PIX_SHORT, SB_FAST => SB_FAST, FAST_FP => FAST_FP, TEX_HUM => TEX_HUM, TRI_COV => TRI_COV, TRI_FIXED => TRI_FIXED,
+                 TT_ZPART => TT_ZPART,
+                 TILE_RQ  => TILE_RQ,
                  TEX_LINE => TEX_LINE, DUAL_WR => DUAL_WR, TILE => TILE, TTILE => TTILE, TCOPY => TCOPY, TT_ZPRE => TT_ZPRE, SPR_FIXED => SPR_FIXED, PERF_CLASS => PERF_CLASS, TT_NOTEX => TT_NOTEX, TT_NEAR => TT_NEAR, TT_LANES => TT_LANES, CHAIN => CHAIN, TT_PIPE => TT_PIPE, PROBE_T => PROBE_T, PROBE_P => PROBE_P, OVL_RECT => OVL_RECT, TEX_PREF => TEX_PREF, TEX_LOOK => TEX_LOOK, TT_SET_BITS => TT_SET_BITS, TT_CT16 => TT_CT16, TT_PREF => TT_PREF, TT_LOOK => TT_LOOK, TT_SBUF => TT_SBUF, XF_GROUP => XF_GROUP, TT_SBOX => TT_SBOX, TT_SUFAST => TT_SUFAST, TT_COV2 => TT_COV2, TT_SPAN => TT_SPAN, CH_PRIM => CH_PRIM, XF_TILE => XF_TILE, CH_FAST => CH_FAST)
     port map (
       i_ti_quiet => '1',
@@ -603,7 +608,24 @@ begin
     variable idle_n     : natural;
     type perf_t is array (0 to 15) of natural;
     variable pv         : perf_t;
-    constant PERF_NAME  : string := "clocks busy ovl_clocks ovl_pixels ovl_prims tex_prims wr_stall rd_stall reads writes pixels texels sb_hit_wait sb_full_wait tc_fills tc_wait";
+    function perf_name return string is
+      function pick(condition : boolean; yes_name, no_name : string) return string is
+      begin
+        if condition then return yes_name; else return no_name; end if;
+      end function;
+    begin
+      if not PERF_CLASS then
+        return "clocks busy ovl_clocks ovl_pixels ovl_prims tex_prims wr_stall rd_stall reads writes pixels texels sb_hit_wait sb_full_wait tc_fills tc_wait";
+      end if;
+      return "clocks busy " & pick(TT_ZPRE, "zp_en zr_rdy", "ovl_clocks sprite") & " tex_sprite triangle "
+        & pick(DUAL_WR, pick(TTILE, "tile", "credit_wait"), "wr_stall") & " "
+        & pick(TT_ZPRE, "zr_miss", pick(DUAL_WR and TTILE, "ovl_sprite", "rd_stall")) & " "
+        & pick(DUAL_WR, "no_pixel pixels", "reads writes") & " tex_triangle busy_no_src "
+        & pick(DUAL_WR, pick(TTILE, "lane_fills lane_wait", "second_write haz_wait"), "sprite_wait issue_wait") & " "
+        & pick(TT_ZPRE, "zr_rv z_reject", "tc_fills tc_wait");
+    end function;
+    constant COUNT_WR_STALL : boolean := (PERF_CLASS and not DUAL_WR) or (not PERF_CLASS and not TRI_COV);
+    constant COUNT_RD_STALL : boolean := not (PERF_CLASS and (TT_ZPRE or (DUAL_WR and TTILE)));
 
     procedure error(msg : string) is
     begin
@@ -732,27 +754,31 @@ begin
               & integer'image(to_integer(unsigned(o_ti_pixels))) & " pixels, " & integer'image(ti_reads) & " tile reads, "
               & integer'image(ti_writes) & " tile writes, " & integer'image(ti_misses) & " misses";
           end if;
-          if pv(8) /= mem_reads and not mid_rst then
+          -- In class mode with two write ports, 8 and 9 count issue events, not memory transfers.
+          if not (PERF_CLASS and DUAL_WR) and pv(8) /= mem_reads and not mid_rst then
             error("counter of the accepted reads differs from the memory model");
           end if;
-          if pv(9) + mem2_writes /= mem_writes and not mid_rst then
+          if not (PERF_CLASS and DUAL_WR) and pv(9) + mem2_writes /= mem_writes and not mid_rst then
             error("counter of the accepted writes differs from the memory model");
           end if;
-          if pv(11) /= to_integer(o_tex_pix) then
+          if not PERF_CLASS and pv(11) /= to_integer(o_tex_pix) then
             error("counter of the texel items differs from the textured pixels");
           end if;
-          -- with TRI_COV the counter 6 counts the clocks of gs_tri_iip without a position
-          if MEM_READY = 0 and ((pv(6) /= 0 and not TRI_COV) or (pv(7) /= 0 and not (PERF_CLASS and TT_ZPRE))) then
+          if MEM_READY = 0 and ((COUNT_WR_STALL and pv(6) /= 0) or (COUNT_RD_STALL and pv(7) /= 0)) then
             error("stall counters are not 0 with MEM_READY 0");
           end if;
-          -- PERF_CLASS with TT_ZPRE: the counters 2, 3, 7, 14 and 15 also count the early Z test
-          if not (PERF_CLASS and TT_ZPRE) and
-             (pv(4) > pv(5) or pv(3) > pv(11) or pv(1) > pv(0) or pv(12) > pv(2) or pv(13) > pv(2) or
-              (16 * pv(14) > pv(8) and not TEX_LINE) or pv(15) > pv(1)) then
+          -- Class counters 4, 5 and 10 describe separate primitives. Counter 11 requires an idle source.
+          if PERF_CLASS and pv(4) + pv(5) + pv(10) + pv(11) > pv(1) then
+            error("primitive classes and clocks without a source exceed busy clocks");
+          end if;
+          if pv(1) > pv(0) or (not PERF_CLASS and
+             (pv(4) > pv(5) or pv(3) > pv(11) or pv(12) > pv(2) or pv(13) > pv(2) or
+              (16 * pv(14) > pv(8) and not TEX_LINE) or pv(15) > pv(1))) then
             error("counters are not consistent");
           end if;
           -- OVL_RECT removes the overlap rule of some sprites that the model of core_random still counts (K161, K177)
-          if OVL_PRIMS >= 0 and not mid_rst and (pv(4) > OVL_PRIMS or (pv(4) /= OVL_PRIMS and not OVL_RECT)) then
+          if not PERF_CLASS and OVL_PRIMS >= 0 and not mid_rst and
+             (pv(4) > OVL_PRIMS or (pv(4) /= OVL_PRIMS and not OVL_RECT)) then
             error("textured primitives with the overlap rule: " & integer'image(pv(4)) & ", expected "
               & integer'image(OVL_PRIMS));
           end if;

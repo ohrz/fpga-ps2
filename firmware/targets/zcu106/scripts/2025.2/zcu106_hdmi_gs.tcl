@@ -190,6 +190,12 @@ set gs_tcopy [expr {[gs_env GS_TCOPY 0] ? "true" : "false"}]
 # GS_TT_ZPRE (1 or 0, default 0, needs GS_TT_CHAIN 1 and GS_TT_PIPE 1): 1 gives gs_ttile an early Z test of each
 #   tile record (KNOWLEDGE K263).
 set gs_tt_zpre [expr {[gs_env GS_TT_ZPRE 0] ? "true" : "false"}]
+# GS_TT_ZPART removes hidden pixels from mixed records after the early Z test.
+set gs_tt_zpart [expr {[gs_env GS_TT_ZPART 0] ? "true" : "false"}]
+if {$gs_tt_zpart && !$gs_tt_zpre} { error "GS_TT_ZPART needs GS_TT_ZPRE=1" }
+# GS_TILE_RQ (0, 1 or 2, default 0): structure of the read request of gs_tile, the same decisions in the same clocks
+#   (M14-T1). 1: a launch without a read does not use the address check. 2: also a table for the address check.
+set gs_tile_rq [gs_env GS_TILE_RQ 0]
 # GS_TT_SPAN (1 or 0, default 0): 1 lets gs_tri_cov scan in each tile line only the columns of the triangle, not the
 #   full box (KNOWLEDGE K266).
 set gs_tt_span [expr {[gs_env GS_TT_SPAN 0] ? "true" : "false"}]
@@ -207,6 +213,8 @@ set gs_pc_nb [expr {[gs_env GS_MEM_QUAD 0] ? 8 : 4}]
 set gs_vu1 [expr {[gs_env GS_VU1 0] ? 1 : 0}]
 # GS_VU_PF_LOG2 (default 11): depth of the PATH1 FIFO of vu1_port, 2 ** GS_VU_PF_LOG2 quadwords (GS_VU1 1)
 set gs_vu_pf_log2 [gs_env GS_VU_PF_LOG2 11]
+# GS_VU_PF_REG (1 or 0, default 0): output register of the PATH1 FIFO of vu1_port (M14-T1d)
+set gs_vu_pf_reg [expr {[gs_env GS_VU_PF_REG 0] ? "true" : "false"}]
 # GS_VU_P1DDR (1 or 0, default 0, only with GS_VU1 1): overflow ring of the PATH1 FIFO in DDR (vu_p1ddr, 16 MiB at
 #   0x71000000, KNOWLEDGE K171). The master m_p1_axi goes to the fourth port of gs_axi.
 set gs_vu_p1ddr [expr {$gs_vu1 && [gs_env GS_VU_P1DDR 0] ? 1 : 0}]
@@ -215,10 +223,10 @@ set gs_vu_p1ddr [expr {$gs_vu1 && [gs_env GS_VU_P1DDR 0] ? 1 : 0}]
 set gs_vu_dovl [expr {$gs_vu1 && [gs_env GS_VU_DOVL 0] ? 1 : 0}]
 # GS_VU_DUAL (1 or 0, default 0, needs GS_VU_DOVL 1): two VU1 cores with speculation (vu1_dual, KNOWLEDGE K202).
 set gs_vu_dual [expr {$gs_vu_dovl && [gs_env GS_VU_DUAL 0] ? 1 : 0}]
-# GS_VU_FAST (0 to 127, default 0, only with GS_VU1 1): faster VU1 core (KNOWLEDGE K243, K244, K249, K251 to K253, K281).
+# GS_VU_FAST (0 to 255, default 0, only with GS_VU1 1): faster VU1 core (KNOWLEDGE K243, K244, K249, K251 to K253, K281).
 # The value is a sum of: 1 vu_fmac with 4 clocks, 2 divide unit with radix 4, 4 shorter wait of the flag words,
 #   8 faster EFU, 16 shorter wait after ILW and ILWR, 32 VF hazards for each lane, 64 early MAC and the lookup of
-#   the flags for the next pair (needs 4).
+#   the flags for the next pair (needs 4), 128 short path of the VF hazard of a lower word (needs 33, M14-T2a).
 set gs_vu_fast [expr {$gs_vu1 ? [gs_env GS_VU_FAST 0] : 0}]
 # GS_VU_PB_LOG2 (0 to 13, default 0, needs GS_VU_DOVL 1 and not GS_VU_DUAL): pass buffer of vu1_port with
 #   2 ** GS_VU_PB_LOG2 - 1 quadwords (KNOWLEDGE K292). A PASS packet of the ring then starts while a program runs.
@@ -347,11 +355,14 @@ set_property -dict [list \
   CONFIG.CH_PRIM $gs_tt_chprim \
   CONFIG.TCOPY $gs_tcopy \
   CONFIG.TT_ZPRE $gs_tt_zpre \
+  CONFIG.TT_ZPART $gs_tt_zpart \
+  CONFIG.TILE_RQ $gs_tile_rq \
   CONFIG.TT_SPAN $gs_tt_span \
   CONFIG.XF_TILE $gs_xf_tile \
   CONFIG.CH_FAST $gs_ch_fast \
   CONFIG.VU1_EN [expr {$gs_vu1 ? "true" : "false"}] \
   CONFIG.VU_PF_LOG2 $gs_vu_pf_log2 \
+  CONFIG.VU_PF_REG $gs_vu_pf_reg \
   CONFIG.VU_P1_DDR [expr {$gs_vu_p1ddr ? "true" : "false"}] \
   CONFIG.VU_DOVL [expr {$gs_vu_dovl ? "true" : "false"}] \
   CONFIG.VU_DUAL [expr {$gs_vu_dual ? "true" : "false"}] \

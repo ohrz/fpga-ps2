@@ -81,12 +81,14 @@ entity vu1_port is
     -- faster VU1 core (not with DUAL), a sum of: 1 vu_fmac with 4 clocks (LAT4, K243), 2 divide unit with radix 4
     -- (QFAST, K244), 4 shorter wait of the flag words (FLFAST, K249), 8 faster EFU (EITER = 3, K251), 16 shorter wait
     -- after ILW and ILWR (LDFAST, K252), 32 VF hazards for each lane (LHAZ, K253, needs LEAN), 64 early MAC and the
-    -- lookup of the flags for the next pair (FLNEXT, K281, needs 4)
-    VFAST : natural range 0 to 127 := 0;
+    -- lookup of the flags for the next pair (FLNEXT, K281, needs 4), 128 short path of LHAZ (HZLOC, M14-T2a, needs
+    -- 33, the same decisions)
+    VFAST : natural range 0 to 255 := 0;
     DOVL  : boolean := false;      -- true: DATA commands write while a program runs (see above)
     DUAL  : boolean := false;      -- true: vu1_dual in place of vu1_core (needs DOVL, see above)
     VU1_MAGIC : std_logic_vector(31 downto 0) := x"56553143";
     PF_LOG2   : positive := 11;     -- depth of the PATH1 FIFO: 2 ** PF_LOG2 quadwords
+    PF_REG    : boolean := false;   -- output register of the PATH1 FIFO (OUT_REG of vu_xfifo, M14-T1d)
     -- true: vu_p1ddr behind the PATH1 FIFO (overflow ring in DDR, AXI master m_p1, K171)
     P1_DDR      : boolean := false;
     P1_BASE     : std_logic_vector(31 downto 0) := x"71000000";
@@ -318,7 +320,7 @@ begin
 
   -- PATH1 and PASS data: vclk to clk (bit 129: ring data of PASS, bit 128: the last quadword of a PATH1 packet)
   u_pf : entity work.vu_xfifo
-    generic map (DATA_W => 130, LOG2_DEPTH => PF_LOG2, MEM_STYLE => "block")
+    generic map (DATA_W => 130, LOG2_DEPTH => PF_LOG2, MEM_STYLE => "block", OUT_REG => PF_REG)
     port map (rst => rst, wclk => vclk, i_valid => pw_v, o_ready => pw_rdy, i_data => pw_ring & g_last & pw_d,
               rclk => clk, o_valid => pf_v, i_ready => pf_pop, o_data => pf_d, o_rhalf => pf_hi);
 
@@ -510,7 +512,7 @@ begin
     u_vu : entity work.vu1_core
       generic map (FAST => FAST, EXACT => EXACT, LEAN => LEAN, LBYP => LBYP, LAT4 => VFAST mod 2 = 1, QFAST => (VFAST / 2) mod 2 = 1,
                    FLFAST => (VFAST / 4) mod 2 = 1, EITER => 1 + 2 * ((VFAST / 8) mod 2), LDFAST => (VFAST / 16) mod 2 = 1,
-                   LHAZ => (VFAST / 32) mod 2 = 1, FLNEXT => (VFAST / 64) mod 2 = 1 and (VFAST / 4) mod 2 = 1,
+                   LHAZ => (VFAST / 32) mod 2 = 1, HZLOC => (VFAST / 128) mod 2 = 1 and (VFAST / 32) mod 2 = 1 and VFAST mod 2 = 1, FLNEXT => (VFAST / 64) mod 2 = 1 and (VFAST / 4) mod 2 = 1,
                    HOVL => DOVL)
       port map (
         clk => vclk, rst => v_rst, i_start => v_start, i_start_pc => x_pc, o_running => v_run, o_done => v_done, o_ended => v_ended, o_xk_busy => v_xkb, o_h_prot => v_prot,
